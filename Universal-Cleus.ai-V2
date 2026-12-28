@@ -18,36 +18,41 @@ if type(shared.__UniversalMenuCleanup) == "function" then
 end
 
 --[[
-    Adaptador opcional por juego:
+Adaptador opcional:
 
-    shared.UniversalGameAdapter = {
-        SetMoney = function(amount)
-            return false, "No configurado"
-        end,
+shared.UniversalGameAdapter = {
+    SetMoney = function(amount)
+        return false, "No configurado"
+    end,
 
-        GiveWeapon = function(weaponName)
-            return false, "No configurado"
-        end,
+    GiveWeapon = function(weaponName)
+        return false, "No configurado"
+    end,
 
-        OpenBestCrate = function(crateName)
-            return false, "No configurado"
-        end,
+    OpenBestCrate = function(crateName)
+        return false, "No configurado"
+    end,
 
-        SpawnVehicle = function(vehicleName)
-            return false, "No configurado"
-        end,
+    SpawnVehicle = function(vehicleName)
+        return false, "No configurado"
+    end,
 
-        FireWeapon = function(tool)
-            return false
-        end,
+    FireWeapon = function(tool)
+        return false
+    end,
 
-        SetWeaponOption = function(option, enabled)
-            return false
-        end
-    }
+    SetWeaponOption = function(option, enabled)
+        return false
+    end,
+
+    ApplySkin = function(descriptionData)
+        return false, "No configurado"
+    end
+}
 ]]
 
-local Adapter = type(shared.UniversalGameAdapter) == "table"
+local Adapter =
+    type(shared.UniversalGameAdapter) == "table"
     and shared.UniversalGameAdapter
     or type(shared.LocalWeaponAPI) == "table"
     and shared.LocalWeaponAPI
@@ -57,11 +62,18 @@ local alive = true
 local dragging = false
 local capturing = nil
 local scanning = false
+
 local connections = {}
 local refreshers = {}
 local spawnedObjects = {}
 local savedWeapons = {}
-local randomId = string.sub(HttpService:GenerateGUID(false), 1, 8)
+local frozenPlayers = {}
+
+local randomId = string.sub(
+    HttpService:GenerateGUID(false),
+    1,
+    8
+)
 
 local cfg = {
     flySpeed = 70,
@@ -119,9 +131,17 @@ local cfg = {
     espName = "Verde",
 
     overlayEnabled = true,
+    overlayMode = "Siempre",
     overlayColor = "Blanco",
     silentOverlayColor = "Cian",
     magicOverlayColor = "Morado",
+    rainbowOverlay = false,
+
+    showPerformance = false,
+    crosshairEnabled = false,
+    crosshairColor = "Rojo",
+    crosshairSize = 12,
+    cameraFOV = 80,
 
     spawnShape = "Pelota",
     spawnX = 5,
@@ -139,6 +159,8 @@ local cfg = {
     keepWeapons = true,
     crateName = "",
     vehicleName = "",
+    targetPlayer = "",
+    voidHeight = -120,
 
     theme = 1,
     accent = 0,
@@ -348,8 +370,8 @@ local function style(object, property, key)
     })
 end
 
-local syncAllFeatures = nil
-local refreshAppearance = nil
+local syncAllFeatures
+local refreshAppearance
 
 local function applyTheme()
     for _, entry in ipairs(styled) do
@@ -385,6 +407,7 @@ local function makeButton(parent, text, color)
 
     style(object, "TextColor3", "Text")
     corner(object)
+
     return object
 end
 
@@ -400,6 +423,7 @@ local function makeLabel(parent, text, height)
     }, parent)
 
     style(object, "TextColor3", "Muted")
+
     return object
 end
 
@@ -450,7 +474,10 @@ local mainGradient = new("UIGradient", {
     Rotation = 125,
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(185, 185, 185))
+        ColorSequenceKeypoint.new(
+            1,
+            Color3.fromRGB(185, 185, 185)
+        )
     })
 }, main)
 
@@ -465,7 +492,10 @@ local topGradient = new("UIGradient", {
     Rotation = 0,
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 150, 150))
+        ColorSequenceKeypoint.new(
+            1,
+            Color3.fromRGB(150, 150, 150)
+        )
     })
 }, top)
 
@@ -545,7 +575,9 @@ local function notify(text, isError)
 
     task.delay(4, function()
         if token == notificationToken and alive then
-            subtitle.Text = "Base universal | funciones de servidor mediante adaptador"
+            subtitle.Text =
+                "Base universal | funciones de servidor mediante adaptador"
+
             subtitle.TextColor3 = themeColor("Muted")
         end
     end)
@@ -601,7 +633,7 @@ local function createTab(name)
 
     local subPages = {}
     local subButtons = {}
-    local firstSub = nil
+    local firstSub
 
     local function selectSub(subName)
         for currentName, page in pairs(subPages) do
@@ -616,7 +648,7 @@ local function createTab(name)
 
     local function createSub(subName)
         local subButton = makeButton(subBar, subName, "Button")
-        subButton.Size = UDim2.fromOffset(112, 30)
+        subButton.Size = UDim2.fromOffset(105, 30)
 
         local page = new("ScrollingFrame", {
             Size = UDim2.new(1, 0, 1, 0),
@@ -675,6 +707,7 @@ local keys = {}
 local modes = {}
 local controls = {}
 local featureNames = {}
+
 local setFeature
 local menuKey = Enum.KeyCode.RightControl
 
@@ -803,17 +836,32 @@ local function featureRow(parent, name, defaultKey, defaultMode)
     end)
 end
 
-local function numberControl(parent, key, text, minimum, maximum)
+-- Sliders numéricos
+local function numberControl(
+    parent,
+    key,
+    text,
+    minimum,
+    maximum,
+    step
+)
+    local usesDecimals =
+        minimum % 1 ~= 0
+        or maximum % 1 ~= 0
+        or cfg[key] % 1 ~= 0
+
+    step = step or (usesDecimals and 0.01 or 1)
+
     local row = panel("Frame", {
-        Size = UDim2.new(1, -4, 0, 36),
+        Size = UDim2.new(1, -4, 0, 60),
         BorderSizePixel = 0
     }, parent, "Panel")
 
     corner(row)
 
     local label = new("TextLabel", {
-        Position = UDim2.fromOffset(10, 4),
-        Size = UDim2.new(1, -135, 0, 28),
+        Position = UDim2.fromOffset(10, 5),
+        Size = UDim2.new(1, -135, 0, 25),
         BackgroundTransparency = 1,
         Text = text,
         TextXAlignment = Enum.TextXAlignment.Left,
@@ -823,35 +871,125 @@ local function numberControl(parent, key, text, minimum, maximum)
 
     style(label, "TextColor3", "Text")
 
-    local box = panel("TextBox", {
-        Position = UDim2.new(1, -108, 0, 4),
-        Size = UDim2.fromOffset(98, 28),
-        Text = tostring(cfg[key]),
+    local valueLabel = new("TextLabel", {
+        Position = UDim2.new(1, -120, 0, 5),
+        Size = UDim2.fromOffset(110, 25),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextXAlignment = Enum.TextXAlignment.Right,
         Font = Enum.Font.GothamBold,
-        TextSize = 12,
+        TextSize = 12
+    }, row)
+
+    style(valueLabel, "TextColor3", "Accent")
+
+    local track = panel("TextButton", {
+        Position = UDim2.fromOffset(12, 39),
+        Size = UDim2.new(1, -24, 0, 9),
+        Text = "",
+        AutoButtonColor = false,
         BorderSizePixel = 0
     }, row, "Input")
 
-    style(box, "TextColor3", "Text")
-    corner(box)
+    corner(track, 5)
 
-    local function apply(value)
-        cfg[key] = math.clamp(
-            tonumber(value) or cfg[key],
-            minimum,
-            maximum
+    local fill = panel("Frame", {
+        Size = UDim2.new(),
+        BorderSizePixel = 0
+    }, track, "Accent")
+
+    corner(fill, 5)
+
+    local knob = panel("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Size = UDim2.fromOffset(19, 19),
+        BorderSizePixel = 0
+    }, track, "Accent")
+
+    corner(knob, 10)
+
+    local draggingSlider = false
+    local decimals = step < 1 and 2 or 0
+    local valueFormat = "%." .. decimals .. "f"
+
+    local function render()
+        local value = cfg[key]
+
+        local alpha = math.clamp(
+            (value - minimum) / (maximum - minimum),
+            0,
+            1
         )
 
-        box.Text = tostring(cfg[key])
+        valueLabel.Text = string.format(valueFormat, value)
+        fill.Size = UDim2.new(alpha, 0, 1, 0)
+        knob.Position = UDim2.new(alpha, 0, 0.5, 0)
     end
 
-    connect(box.FocusLost, function()
-        apply(box.Text)
+    local function apply(value)
+        value = tonumber(value) or cfg[key]
+
+        value = minimum + math.floor(
+            (value - minimum) / step + 0.5
+        ) * step
+
+        cfg[key] = math.clamp(value, minimum, maximum)
+        render()
+
+        if key == "uiScale" or key == "uiTransparency" then
+            if refreshAppearance then
+                refreshAppearance()
+            end
+        end
+    end
+
+    local function applyFromPosition(x)
+        local width = track.AbsoluteSize.X
+
+        if width <= 0 then
+            return
+        end
+
+        local alpha = math.clamp(
+            (x - track.AbsolutePosition.X) / width,
+            0,
+            1
+        )
+
+        apply(minimum + (maximum - minimum) * alpha)
+    end
+
+    connect(track.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+            draggingSlider = true
+            applyFromPosition(input.Position.X)
+        end
     end)
 
-    table.insert(refreshers, function()
-        box.Text = tostring(cfg[key])
+    connect(UIS.InputChanged, function(input)
+        if not draggingSlider then
+            return
+        end
+
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+            applyFromPosition(input.Position.X)
+        end
     end)
+
+    connect(UIS.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+            draggingSlider = false
+        end
+    end)
+
+    table.insert(refreshers, render)
+    render()
 end
 
 local function boolControl(parent, key, text)
@@ -904,7 +1042,9 @@ local function colorControl(parent, key, text)
 
     local function refresh()
         local color = paletteColor(cfg[key])
-        local brightness = color.R * 0.299
+
+        local brightness =
+            color.R * 0.299
             + color.G * 0.587
             + color.B * 0.114
 
@@ -984,23 +1124,24 @@ featureRow(movementMain, "Speed", "X", "Toggle")
 featureRow(movementMain, "Spinbot", nil, "Toggle")
 featureRow(movementMain, "Infinite Jump", "J", "Toggle")
 
-numberControl(movementMain, "flySpeed", "Velocidad de Fly", 5, 500)
-numberControl(movementMain, "walkSpeed", "Velocidad de Speed", 16, 250)
-numberControl(movementMain, "spinSpeed", "Spinbot: grados por segundo", 10, 2000)
+numberControl(movementMain, "flySpeed", "Velocidad de Fly", 5, 1000, 5)
+numberControl(movementMain, "walkSpeed", "Velocidad de Speed", 16, 1000, 1)
+numberControl(movementMain, "spinSpeed", "Spinbot: grados por segundo", 10, 2000, 10)
 
 makeLabel(
     movementMain,
-    "El modo prudente limita velocidades y movimientos. El servidor puede corregir o ignorar los cambios locales.",
+    "Los valores se aplican en tu cliente. Un servidor autoritativo puede corregir la velocidad, la posicion o la fisica.",
     38
 )
 
 featureRow(freecamPage, "Freecam", "K", "Toggle")
 
-numberControl(freecamPage, "freecamSpeed", "Velocidad de Freecam", 5, 500)
+numberControl(freecamPage, "freecamSpeed", "Velocidad de Freecam", 5, 1000, 5)
 numberControl(freecamPage, "freecamBoost", "Multiplicador con Shift", 1, 8)
 numberControl(freecamPage, "freecamAcceleration", "Aceleracion de camara", 1, 30)
 numberControl(freecamPage, "freecamSensitivity", "Sensibilidad del raton", 0.02, 0.6)
 numberControl(freecamPage, "freecamFOV", "Campo de vision", 30, 120)
+
 boolControl(freecamPage, "freecamFreeze", "Inmovilizar el cuerpo")
 
 makeLabel(
@@ -1025,19 +1166,17 @@ numberControl(aimPage, "aimPrediction", "Prediccion", 0, 2)
 numberControl(aimPage, "aimReaction", "Reaccion en segundos", 0, 2)
 numberControl(aimPage, "aimMaxTurn", "Giro maximo por segundo", 30, 5000)
 
-choiceControl(
-    aimPage,
-    "aimPart",
-    "Punto de mira",
-    {"Head", "Hips", "Feet"}
-)
+choiceControl(aimPage, "aimPart", "Punto de mira", {
+    "Head",
+    "Hips",
+    "Feet"
+})
 
-choiceControl(
-    aimPage,
-    "aimPriority",
-    "Prioridad",
-    {"FOV", "Distance", "Health"}
-)
+choiceControl(aimPage, "aimPriority", "Prioridad", {
+    "FOV",
+    "Distance",
+    "Health"
+})
 
 boolControl(aimPage, "aimTeam", "Ignorar companeros")
 boolControl(aimPage, "aimWall", "Comprobar paredes")
@@ -1074,7 +1213,11 @@ numberControl(silentPage, "silentFOV", "Radio FOV de Silent", 10, 1000)
 numberControl(silentPage, "silentDistance", "Distancia de Silent", 50, 10000)
 numberControl(silentPage, "silentChance", "Probabilidad de redireccion", 1, 100)
 
-choiceControl(silentPage, "silentPart", "Parte objetivo", {"Head", "Hips"})
+choiceControl(silentPage, "silentPart", "Parte objetivo", {
+    "Head",
+    "Hips"
+})
+
 boolControl(silentPage, "silentTeam", "Ignorar companeros")
 
 makeLabel(
@@ -1095,7 +1238,7 @@ textControl(
 
 local adapterWeaponButton = makeButton(
     weaponsPage,
-    "Dar arma mediante adaptador o copia local",
+    "Dar arma real mediante adaptador",
     "Accent"
 )
 
@@ -1149,7 +1292,7 @@ new("UIPadding", {
 
 makeLabel(
     weaponsPage,
-    "La galeria intenta primero el adaptador y despues una copia local. Las copias se reponen al reaparecer, pero el servidor puede rechazar su daño. No Recoil y No Bullet Drop requieren adaptador.",
+    "La galeria intenta primero el adaptador y despues una copia local. Las copias se reponen al reaparecer, pero el inventario real y el daño dependen del servidor.",
     50
 )
 
@@ -1157,6 +1300,7 @@ makeLabel(
 local espPage = visualSub("ESP")
 local lightingPage = visualSub("Iluminacion")
 local overlayPage = visualSub("Overlay")
+local cameraPage = visualSub("Camara")
 
 featureRow(espPage, "ESP", "E", "Toggle")
 
@@ -1186,41 +1330,83 @@ makeLabel(
 )
 
 boolControl(overlayPage, "overlayEnabled", "Mostrar circulos FOV")
+
+choiceControl(overlayPage, "overlayMode", "Visibilidad del FOV principal", {
+    "Siempre",
+    "Solo Aimbot"
+})
+
+boolControl(overlayPage, "rainbowOverlay", "Colores arcoiris en los circulos")
+
 colorControl(overlayPage, "overlayColor", "Color del FOV de Aimbot")
 colorControl(overlayPage, "silentOverlayColor", "Color del FOV de Silent")
 colorControl(overlayPage, "magicOverlayColor", "Color del FOV de Magic Bullets")
+
+boolControl(overlayPage, "showPerformance", "Mostrar FPS y ping")
+boolControl(overlayPage, "crosshairEnabled", "Mostrar punto de mira")
+
+numberControl(overlayPage, "crosshairSize", "Tamano del punto de mira", 4, 40)
+colorControl(overlayPage, "crosshairColor", "Color del punto de mira")
+
+featureRow(cameraPage, "FOV personalizado", nil, "Toggle")
+
+numberControl(cameraPage, "cameraFOV", "Campo de vision de camara", 30, 120)
+
+makeLabel(
+    cameraPage,
+    "El FOV personalizado se restaura al desactivarlo o cerrar el menu.",
+    32
+)
 
 -- Mundo
 local spawnPage = worldSub("Spawner")
 local vehiclePage = worldSub("Vehiculos")
 local protectionPage = worldSub("Proteccion")
+local teleportPage = worldSub("Teletransporte")
+local playersPage = worldSub("Jugadores")
 
-choiceControl(
-    spawnPage,
-    "spawnShape",
-    "Objeto",
-    {"Pelota", "Bloque", "Tubo gigante", "Rampa"}
-)
+choiceControl(spawnPage, "spawnShape", "Objeto", {
+    "Pelota",
+    "Bloque",
+    "Tubo gigante",
+    "Rampa"
+})
 
 numberControl(spawnPage, "spawnX", "Tamano X", 1, 200)
 numberControl(spawnPage, "spawnY", "Tamano Y", 1, 200)
 numberControl(spawnPage, "spawnZ", "Tamano Z", 1, 200)
 numberControl(spawnPage, "spawnDistance", "Distancia de aparicion", 5, 100)
 
-choiceControl(
-    spawnPage,
-    "spawnMaterial",
-    "Material",
-    {"Plastic", "Wood", "Metal", "Neon", "Glass", "Grass"}
-)
+choiceControl(spawnPage, "spawnMaterial", "Material", {
+    "Plastic",
+    "Wood",
+    "Metal",
+    "Neon",
+    "Glass",
+    "Grass"
+})
 
 colorControl(spawnPage, "spawnColor", "Color")
 boolControl(spawnPage, "spawnCollide", "Activar colisiones")
 boolControl(spawnPage, "spawnAnchored", "Objeto anclado")
 
-local spawnObjectButton = makeButton(spawnPage, "Crear objeto local", "Accent")
-local deleteObjectButton = makeButton(spawnPage, "Borrar ultimo objeto", "Warn")
-local clearObjectsButton = makeButton(spawnPage, "Borrar todos los objetos", "Danger")
+local spawnObjectButton = makeButton(
+    spawnPage,
+    "Crear objeto local",
+    "Accent"
+)
+
+local deleteObjectButton = makeButton(
+    spawnPage,
+    "Borrar ultimo objeto",
+    "Warn"
+)
+
+local clearObjectsButton = makeButton(
+    spawnPage,
+    "Borrar todos los objetos",
+    "Danger"
+)
 
 makeLabel(
     spawnPage,
@@ -1235,8 +1421,17 @@ textControl(
     "Nombre del vehiculo"
 )
 
-local adapterVehicleButton = makeButton(vehiclePage, "Spawn mediante adaptador", "Accent")
-local localVehicleButton = makeButton(vehiclePage, "Crear coche local decorativo", "Button")
+local adapterVehicleButton = makeButton(
+    vehiclePage,
+    "Spawn mediante adaptador",
+    "Accent"
+)
+
+local localVehicleButton = makeButton(
+    vehiclePage,
+    "Crear coche local decorativo",
+    "Button"
+)
 
 makeLabel(
     vehiclePage,
@@ -1252,6 +1447,84 @@ makeLabel(
     protectionPage,
     "God local restaura vida en el cliente. No impide una muerte decidida por un servidor autoritativo.",
     40
+)
+
+featureRow(teleportPage, "Click TP", nil, "Toggle")
+featureRow(teleportPage, "Anti Void", nil, "Toggle")
+
+numberControl(
+    teleportPage,
+    "voidHeight",
+    "Altura para activar Anti Void",
+    -1000,
+    -20
+)
+
+local saveWaypointButton = makeButton(
+    teleportPage,
+    "Guardar posicion actual",
+    "Good"
+)
+
+local teleportWaypointButton = makeButton(
+    teleportPage,
+    "Teletransportar a la posicion guardada",
+    "Accent"
+)
+
+local clearWaypointButton = makeButton(
+    teleportPage,
+    "Borrar posicion guardada",
+    "Danger"
+)
+
+makeLabel(
+    teleportPage,
+    "Click TP: manten Ctrl y haz clic en el destino. Anti Void intenta devolverte a la ultima posicion segura.",
+    46
+)
+
+textControl(
+    playersPage,
+    "targetPlayer",
+    "Jugador objetivo",
+    "Nombre o nombre visible, exacto o parcial"
+)
+
+local goPlayerButton = makeButton(
+    playersPage,
+    "Teletransportarme al jugador",
+    "Accent"
+)
+
+local bringPlayerButton = makeButton(
+    playersPage,
+    "Traer jugador hacia mi (local)",
+    "Warn"
+)
+
+local freezePlayerButton = makeButton(
+    playersPage,
+    "Congelar jugador (local)",
+    "Accent"
+)
+
+local unfreezePlayerButton = makeButton(
+    playersPage,
+    "Descongelar jugador",
+    "Good"
+)
+
+local unfreezeAllButton = makeButton(
+    playersPage,
+    "Descongelar a todos",
+    "Danger"
+)
+
+makeLabel(
+    playersPage,
+    "Traer y congelar modifica el personaje en tu cliente. Un servidor autoritativo puede revertirlo.",
+    52
 )
 
 -- Economia
@@ -1275,7 +1548,7 @@ local visualMoneyButton = makeButton(
 
 local adapterMoneyButton = makeButton(
     moneyPage,
-    "Establecer dinero mediante adaptador",
+    "Establecer dinero real mediante adaptador",
     "Accent"
 )
 
@@ -1321,11 +1594,28 @@ makeLabel(
 )
 
 numberControl(customizePage, "uiScale", "Escala de la interfaz", 0.7, 1.25)
-numberControl(customizePage, "uiTransparency", "Transparencia de la ventana", 0, 0.6)
+
+numberControl(
+    customizePage,
+    "uiTransparency",
+    "Transparencia de la ventana",
+    0,
+    0.6
+)
 
 local menuKeyButton = makeButton(menuPage, "", "Button")
-local clearMenuKeyButton = makeButton(menuPage, "Quitar tecla del menu", "Danger")
-local panicButton = makeButton(menuPage, "PANICO: restaurar y cerrar todo", "Danger")
+
+local clearMenuKeyButton = makeButton(
+    menuPage,
+    "Quitar tecla del menu",
+    "Danger"
+)
+
+local panicButton = makeButton(
+    menuPage,
+    "PANICO: restaurar y cerrar todo",
+    "Danger"
+)
 
 local function syncMenuKey()
     menuKeyButton.Text = "Tecla mostrar/ocultar: "
@@ -1380,9 +1670,23 @@ textControl(
     "Mi configuracion"
 )
 
-local saveConfigButton = makeButton(configsPage, "Guardar configuracion", "Good")
-local loadConfigButton = makeButton(configsPage, "Cargar configuracion escrita", "Accent")
-local deleteConfigButton = makeButton(configsPage, "Borrar configuracion escrita", "Danger")
+local saveConfigButton = makeButton(
+    configsPage,
+    "Guardar configuracion",
+    "Good"
+)
+
+local loadConfigButton = makeButton(
+    configsPage,
+    "Cargar configuracion escrita",
+    "Accent"
+)
+
+local deleteConfigButton = makeButton(
+    configsPage,
+    "Borrar configuracion escrita",
+    "Danger"
+)
 
 makeLabel(configsPage, "Configuraciones guardadas:", 24)
 
@@ -1425,21 +1729,30 @@ local loadNamedConfig
 local deleteNamedConfig
 local disableFreecam
 local refreshConfigList
+local unfreezePlayer
 
 local rapidToken = 0
 local triggerToken = 0
 local restoreWeaponToken = 0
-local godConnection = nil
-local lightingBackup = nil
+
+local godConnection
+local lightingBackup
+local savedCameraFOV
+local waypointCFrame
+local lastSafePosition
+
+local performanceElapsed = 0
+local performanceFrames = 0
 
 local originalMaxHealth = setmetatable({}, {__mode = "k"})
 local originalWalkSpeed = setmetatable({}, {__mode = "k"})
 local originalAutoRotate = setmetatable({}, {__mode = "k"})
+
 local noclipParts = {}
 
-local targetCandidate = nil
+local targetCandidate
 local targetSince = 0
-local aimbotPlayer = nil
+local aimbotPlayer
 
 local spawnFolder = new("Folder", {
     Name = "LocalObjects_" .. randomId
@@ -1459,9 +1772,43 @@ local freecam = {
     controls = nil
 }
 
+local performanceLabel = new("TextLabel", {
+    Position = UDim2.fromOffset(12, 12),
+    Size = UDim2.fromOffset(240, 28),
+    BackgroundColor3 = Color3.fromRGB(15, 15, 20),
+    BackgroundTransparency = 0.25,
+    BorderSizePixel = 0,
+    Visible = false,
+    Text = "FPS: -- | Ping: -- ms",
+    TextColor3 = Color3.fromRGB(100, 255, 140),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.GothamBold,
+    TextSize = 14,
+    ZIndex = 40
+}, overlayGui)
+
+corner(performanceLabel)
+
+local crosshairHorizontal = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 35
+}, overlayGui)
+
+local crosshairVertical = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 35
+}, overlayGui)
+
 local function getPlayerControls()
-    local ok, controlsResult = pcall(function()
-        local module = LP.PlayerScripts:WaitForChild("PlayerModule", 5)
+    local ok, result = pcall(function()
+        local module = LP.PlayerScripts:WaitForChild(
+            "PlayerModule",
+            5
+        )
 
         if not module then
             return nil
@@ -1470,11 +1817,12 @@ local function getPlayerControls()
         return require(module):GetControls()
     end)
 
-    return ok and controlsResult or nil
+    return ok and result or nil
 end
 
 local function stopFly()
     local character = LP.Character
+
     local root = character
         and character:FindFirstChild("HumanoidRootPart")
 
@@ -1522,7 +1870,10 @@ local function applyGod(character)
     end
 
     if not originalMaxHealth[humanoid] then
-        originalMaxHealth[humanoid] = math.max(1, humanoid.MaxHealth)
+        originalMaxHealth[humanoid] = math.max(
+            1,
+            humanoid.MaxHealth
+        )
     end
 
     local maximum = originalMaxHealth[humanoid]
@@ -1532,7 +1883,10 @@ local function applyGod(character)
         humanoid.Health = maximum
 
         pcall(function()
-            humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+            humanoid:SetStateEnabled(
+                Enum.HumanoidStateType.Dead,
+                false
+            )
         end)
 
         godConnection = humanoid.HealthChanged:Connect(function()
@@ -1546,11 +1900,17 @@ local function applyGod(character)
         end)
     else
         pcall(function()
-            humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+            humanoid:SetStateEnabled(
+                Enum.HumanoidStateType.Dead,
+                true
+            )
         end)
 
         humanoid.MaxHealth = maximum
-        humanoid.Health = math.min(humanoid.Health, maximum)
+        humanoid.Health = math.min(
+            humanoid.Health,
+            maximum
+        )
     end
 end
 
@@ -1581,6 +1941,16 @@ local function disableFullbright()
     lightingBackup = nil
 end
 
+local function restoreCustomFOV()
+    local camera = workspace.CurrentCamera
+
+    if camera and savedCameraFOV then
+        camera.FieldOfView = savedCameraFOV
+    end
+
+    savedCameraFOV = nil
+end
+
 local function randomInterval(value, minimum)
     value = math.max(value, minimum)
 
@@ -1609,8 +1979,15 @@ local function enableFreecam()
 
     local look = camera.CFrame.LookVector
 
-    freecam.yaw = math.atan2(-look.X, -look.Z)
-    freecam.pitch = math.asin(math.clamp(look.Y, -1, 1))
+    freecam.yaw = math.atan2(
+        -look.X,
+        -look.Z
+    )
+
+    freecam.pitch = math.asin(
+        math.clamp(look.Y, -1, 1)
+    )
+
     freecam.controls = getPlayerControls()
 
     if freecam.controls then
@@ -1621,6 +1998,7 @@ local function enableFreecam()
 
     if cfg.freecamFreeze then
         local character = LP.Character
+
         local root = character
             and character:FindFirstChild("HumanoidRootPart")
 
@@ -1634,7 +2012,9 @@ local function enableFreecam()
     end
 
     camera.CameraType = Enum.CameraType.Scriptable
+
     notify("Freecam activado.", false)
+
     return true
 end
 
@@ -1716,22 +2096,26 @@ local function updateFreecam(delta)
         speed *= cfg.freecamBoost
     end
 
-    if cfg.safeMode then
-        speed = math.min(speed, 150)
-    end
-
     local desiredVelocity = direction.Magnitude > 0
         and direction.Unit * speed
         or Vector3.zero
 
-    local alpha = 1 - math.exp(-cfg.freecamAcceleration * delta)
+    local alpha = 1 - math.exp(
+        -cfg.freecamAcceleration * delta
+    )
 
-    freecam.velocity = freecam.velocity:Lerp(desiredVelocity, alpha)
+    freecam.velocity = freecam.velocity:Lerp(
+        desiredVelocity,
+        alpha
+    )
+
     freecam.position += freecam.velocity * delta
 
     camera.CameraType = Enum.CameraType.Scriptable
     camera.FieldOfView = cfg.freecamFOV
-    camera.CFrame = CFrame.new(freecam.position) * rotation
+    camera.CFrame =
+        CFrame.new(freecam.position)
+        * rotation
 end
 
 -- Spawner local
@@ -1756,7 +2140,12 @@ deleteLastObject = function()
 end
 
 local function configureSpawnPart(part)
-    part.Size = Vector3.new(cfg.spawnX, cfg.spawnY, cfg.spawnZ)
+    part.Size = Vector3.new(
+        cfg.spawnX,
+        cfg.spawnY,
+        cfg.spawnZ
+    )
+
     part.Color = paletteColor(cfg.spawnColor)
     part.Anchored = cfg.spawnAnchored
     part.CanCollide = cfg.spawnCollide
@@ -1787,7 +2176,7 @@ spawnConfiguredObject = function()
     end
 
     local className = "Part"
-    local shape = nil
+    local shape
 
     if cfg.spawnShape == "Rampa" then
         className = "WedgePart"
@@ -1957,7 +2346,12 @@ local function findAccessibleTool(name)
                     local toolName = string.lower(object.Name)
 
                     if toolName == query
-                        or string.find(toolName, query, 1, true) then
+                        or string.find(
+                            toolName,
+                            query,
+                            1,
+                            true
+                        ) then
 
                         return object
                     end
@@ -2044,13 +2438,18 @@ end
 
 local function giveAccessibleWeapon(tool, tryAdapter)
     if not tool then
-        notify("No se encontro una herramienta accesible.", true)
+        notify(
+            "No se encontro una herramienta accesible.",
+            true
+        )
         return
     end
 
     local weaponName = tool.Name
 
-    if tryAdapter then
+    if tryAdapter
+        and type(Adapter.GiveWeapon) == "function" then
+
         local adapted = callAdapterFunction(
             {"GiveWeapon"},
             weaponName
@@ -2085,11 +2484,14 @@ local function giveAccessibleWeapon(tool, tryAdapter)
 
     if ok then
         notify(
-            "Copia local entregada y guardada para reaparecer. El daño depende del servidor.",
+            "Copia local entregada y guardada para reaparecer. El inventario real y el daño dependen del servidor.",
             true
         )
     else
-        notify("No se pudo copiar: " .. tostring(err), true)
+        notify(
+            "No se pudo copiar: " .. tostring(err),
+            true
+        )
     end
 end
 
@@ -2116,15 +2518,14 @@ local function collectAccessibleWeapons()
     end
 
     table.sort(weapons, function(a, b)
-        return string.lower(a.Name) < string.lower(b.Name)
+        return string.lower(a.Name)
+            < string.lower(b.Name)
     end)
 
     return weapons
 end
 
-local refreshWeaponGallery
-
-refreshWeaponGallery = function()
+local function refreshWeaponGallery()
     for _, child in ipairs(weaponGallery:GetChildren()) do
         if child:IsA("TextButton") then
             child:Destroy()
@@ -2144,6 +2545,7 @@ refreshWeaponGallery = function()
             ) then
 
             shown += 1
+
             local source = tool
 
             local button = new("TextButton", {
@@ -2193,7 +2595,8 @@ refreshWeaponGallery = function()
         end
     end
 
-    weaponCountLabel.Text = shown .. " armas accesibles mostradas."
+    weaponCountLabel.Text =
+        shown .. " armas accesibles mostradas."
 end
 
 local function setWeaponOption(option, enabled)
@@ -2205,12 +2608,16 @@ local function setWeaponOption(option, enabled)
 
     if not ok then
         warn(option .. ": " .. tostring(message))
-        notify(option .. ": " .. tostring(message), true)
+        notify(
+            option .. ": " .. tostring(message),
+            true
+        )
     end
 end
 
 local function fireEquippedTool()
     local character = LP.Character
+
     local tool = character
         and character:FindFirstChildOfClass("Tool")
 
@@ -2234,10 +2641,11 @@ local function fireEquippedTool()
 end
 
 connect(adapterWeaponButton.MouseButton1Click, function()
-    local tool = findAccessibleTool(cfg.weaponName)
-
-    if tool then
-        giveAccessibleWeapon(tool, true)
+    if type(Adapter.GiveWeapon) ~= "function" then
+        notify(
+            "Arma real no disponible: falta Adapter.GiveWeapon para este juego.",
+            true
+        )
         return
     end
 
@@ -2251,7 +2659,8 @@ connect(adapterWeaponButton.MouseButton1Click, function()
     end
 
     notify(
-        ok and "Solicitud de arma enviada."
+        ok
+            and "Arma solicitada mediante el adaptador del juego."
             or tostring(message),
         not ok
     )
@@ -2269,70 +2678,138 @@ connect(refreshWeaponsButton.MouseButton1Click, function()
     notify("Lista de armas actualizada.", false)
 end)
 
-connect(visualMoneyButton.MouseButton1Click, function()
+-- Dinero
+local function getVisualMoneyStats()
+    local result = {}
     local leaderstats = LP:FindFirstChild("leaderstats")
 
     if not leaderstats then
-        notify("Este juego no expone leaderstats.", true)
+        return result
+    end
+
+    for _, stat in ipairs(leaderstats:GetDescendants()) do
+        if stat:IsA("IntValue")
+            or stat:IsA("NumberValue")
+            or stat:IsA("StringValue") then
+
+            table.insert(result, stat)
+        end
+    end
+
+    return result
+end
+
+connect(visualMoneyButton.MouseButton1Click, function()
+    local availableStats = getVisualMoneyStats()
+
+    if #availableStats == 0 then
+        notify(
+            "No hay leaderstats editables. El dinero real necesita adaptador.",
+            true
+        )
         return
     end
 
     local query = string.lower(cfg.moneyStat or "")
-    query = query:gsub("^%s+", ""):gsub("%s+$", "")
 
-    if query == "" then
-        notify("Escribe una parte del nombre del leaderstat.", true)
-        return
-    end
+    query = query:gsub(
+        "^%s+",
+        ""
+    ):gsub(
+        "%s+$",
+        ""
+    )
 
-    for _, stat in ipairs(leaderstats:GetChildren()) do
-        local numeric = stat:IsA("IntValue")
-            or stat:IsA("NumberValue")
+    local selectedStat
 
-        if numeric and string.find(
-            string.lower(stat.Name),
-            query,
-            1,
-            true
-        ) then
-            local ok, err = pcall(function()
-                stat.Value = cfg.moneyAmount
-            end)
-
-            notify(
-                ok
-                    and "Valor visual cambiado; el servidor puede revertirlo."
-                    or tostring(err),
-                not ok
-            )
-            return
+    if query == "" and #availableStats == 1 then
+        selectedStat = availableStats[1]
+    elseif query ~= "" then
+        for _, stat in ipairs(availableStats) do
+            if string.find(
+                string.lower(stat.Name),
+                query,
+                1,
+                true
+            ) then
+                selectedStat = stat
+                break
+            end
         end
     end
 
-    notify("No se encontro ese leaderstat numerico.", true)
+    if not selectedStat then
+        local names = {}
+
+        for _, stat in ipairs(availableStats) do
+            table.insert(names, stat.Name)
+        end
+
+        notify(
+            "Leaderstats detectados: "
+                .. table.concat(names, ", "),
+            true
+        )
+        return
+    end
+
+    local ok, err = pcall(function()
+        if selectedStat:IsA("StringValue") then
+            selectedStat.Value = tostring(cfg.moneyAmount)
+        else
+            selectedStat.Value = cfg.moneyAmount
+        end
+    end)
+
+    notify(
+        ok
+            and "Dinero visual cambiado en "
+                .. selectedStat.Name
+                .. ". El servidor puede revertirlo; no cambia tu saldo real."
+            or "No se pudo cambiar: " .. tostring(err),
+        not ok
+    )
 end)
 
 connect(adapterMoneyButton.MouseButton1Click, function()
+    if type(Adapter.SetMoney) ~= "function" then
+        notify(
+            "Dinero real no disponible: falta Adapter.SetMoney para este juego.",
+            true
+        )
+        return
+    end
+
     local ok, message = callAdapterFunction(
         {"SetMoney"},
         cfg.moneyAmount
     )
 
     notify(
-        ok and "Solicitud de dinero enviada."
+        ok
+            and "Solicitud de dinero enviada al adaptador."
             or tostring(message),
         not ok
     )
 end)
 
 connect(bestCrateButton.MouseButton1Click, function()
+    if type(Adapter.OpenBestCrate) ~= "function" then
+        notify(
+            "Cajas no disponibles: falta Adapter.OpenBestCrate para este juego.",
+            true
+        )
+        return
+    end
+
     local ok, message = callAdapterFunction(
         {"OpenBestCrate"},
         cfg.crateName
     )
 
     notify(
-        ok and "Operacion de caja ejecutada por el adaptador."
+        ok
+            and "Operacion de caja ejecutada por el adaptador."
             or tostring(message),
         not ok
     )
@@ -2345,7 +2822,8 @@ connect(adapterVehicleButton.MouseButton1Click, function()
     )
 
     notify(
-        ok and "Solicitud de vehiculo enviada."
+        ok
+            and "Solicitud de vehiculo enviada."
             or tostring(message),
         not ok
     )
@@ -2358,6 +2836,290 @@ connect(deleteObjectButton.MouseButton1Click, deleteLastObject)
 connect(clearObjectsButton.MouseButton1Click, function()
     clearSpawnedObjects()
     notify("Objetos locales eliminados.", false)
+end)
+
+-- Teletransporte propio y jugadores
+local function findTargetPlayer(query)
+    query = string.lower(query or "")
+
+    query = query:gsub(
+        "^%s+",
+        ""
+    ):gsub(
+        "%s+$",
+        ""
+    )
+
+    if query == "" then
+        return nil
+    end
+
+    local partial
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            local name = string.lower(player.Name)
+            local display = string.lower(player.DisplayName)
+
+            if name == query or display == query then
+                return player
+            end
+
+            if not partial
+                and (
+                    string.find(name, query, 1, true)
+                    or string.find(display, query, 1, true)
+                ) then
+
+                partial = player
+            end
+        end
+    end
+
+    return partial
+end
+
+local function getCharacterParts(character)
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    local root = character
+        and character:FindFirstChild("HumanoidRootPart")
+
+    return root, humanoid
+end
+
+local function moveLocalRoot(root, cframe)
+    if not root then
+        return
+    end
+
+    root.CFrame = cframe
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+end
+
+connect(goPlayerButton.MouseButton1Click, function()
+    local player = findTargetPlayer(cfg.targetPlayer)
+
+    if not player then
+        notify("No se encontro ese jugador.", true)
+        return
+    end
+
+    local ownRoot = getCharacterParts(LP.Character)
+    local targetRoot = getCharacterParts(player.Character)
+
+    if not ownRoot or not targetRoot then
+        notify(
+            "Tu personaje o el objetivo no estan disponibles.",
+            true
+        )
+        return
+    end
+
+    moveLocalRoot(
+        ownRoot,
+        targetRoot.CFrame * CFrame.new(0, 0, 3)
+    )
+
+    notify(
+        "Teletransportado localmente a " .. player.DisplayName .. ".",
+        false
+    )
+end)
+
+connect(bringPlayerButton.MouseButton1Click, function()
+    local player = findTargetPlayer(cfg.targetPlayer)
+
+    if not player then
+        notify("No se encontro ese jugador.", true)
+        return
+    end
+
+    local ownRoot = getCharacterParts(LP.Character)
+    local targetRoot = getCharacterParts(player.Character)
+
+    if not ownRoot or not targetRoot then
+        notify(
+            "Tu personaje o el objetivo no estan disponibles.",
+            true
+        )
+        return
+    end
+
+    moveLocalRoot(
+        targetRoot,
+        ownRoot.CFrame * CFrame.new(0, 0, -4)
+    )
+
+    notify(
+        "Jugador movido solamente en tu cliente; el servidor puede revertirlo.",
+        true
+    )
+end)
+
+unfreezePlayer = function(player)
+    local data = frozenPlayers[player]
+
+    if not data then
+        return
+    end
+
+    frozenPlayers[player] = nil
+
+    if data.Humanoid and data.Humanoid.Parent then
+        data.Humanoid.WalkSpeed = data.WalkSpeed
+        data.Humanoid.JumpPower = data.JumpPower
+        data.Humanoid.JumpHeight = data.JumpHeight
+        data.Humanoid.AutoRotate = data.AutoRotate
+    end
+
+    for part, anchored in pairs(data.Anchored) do
+        if part and part.Parent then
+            part.Anchored = anchored
+        end
+    end
+end
+
+local function freezePlayer(player)
+    if frozenPlayers[player] then
+        notify("Ese jugador ya esta congelado localmente.", true)
+        return
+    end
+
+    local character = player.Character
+    local root, humanoid = getCharacterParts(character)
+
+    if not root or not humanoid then
+        notify("El objetivo no tiene un personaje valido.", true)
+        return
+    end
+
+    local data = {
+        Humanoid = humanoid,
+        WalkSpeed = humanoid.WalkSpeed,
+        JumpPower = humanoid.JumpPower,
+        JumpHeight = humanoid.JumpHeight,
+        AutoRotate = humanoid.AutoRotate,
+        Anchored = {}
+    }
+
+    for _, descendant in ipairs(character:GetDescendants()) do
+        if descendant:IsA("BasePart") then
+            data.Anchored[descendant] = descendant.Anchored
+            descendant.Anchored = true
+        end
+    end
+
+    frozenPlayers[player] = data
+
+    humanoid.WalkSpeed = 0
+    humanoid.JumpPower = 0
+    humanoid.JumpHeight = 0
+    humanoid.AutoRotate = false
+
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+
+    notify(
+        player.DisplayName
+            .. " congelado localmente. El servidor puede revertirlo.",
+        true
+    )
+end
+
+connect(freezePlayerButton.MouseButton1Click, function()
+    local player = findTargetPlayer(cfg.targetPlayer)
+
+    if player then
+        freezePlayer(player)
+    else
+        notify("No se encontro ese jugador.", true)
+    end
+end)
+
+connect(unfreezePlayerButton.MouseButton1Click, function()
+    local player = findTargetPlayer(cfg.targetPlayer)
+
+    if not player then
+        notify("No se encontro ese jugador.", true)
+        return
+    end
+
+    if frozenPlayers[player] then
+        unfreezePlayer(player)
+        notify("Jugador descongelado.", false)
+    else
+        notify("Ese jugador no estaba congelado.", true)
+    end
+end)
+
+connect(unfreezeAllButton.MouseButton1Click, function()
+    for player in pairs(frozenPlayers) do
+        unfreezePlayer(player)
+    end
+
+    notify("Todos los jugadores fueron descongelados.", false)
+end)
+
+connect(saveWaypointButton.MouseButton1Click, function()
+    local root = getCharacterParts(LP.Character)
+
+    if not root then
+        notify("No hay una posicion valida para guardar.", true)
+        return
+    end
+
+    waypointCFrame = root.CFrame
+    notify("Posicion guardada para esta sesion.", false)
+end)
+
+connect(teleportWaypointButton.MouseButton1Click, function()
+    if not waypointCFrame then
+        notify("Primero guarda una posicion.", true)
+        return
+    end
+
+    local root = getCharacterParts(LP.Character)
+
+    if not root then
+        return
+    end
+
+    moveLocalRoot(
+        root,
+        waypointCFrame + Vector3.new(0, 3, 0)
+    )
+
+    notify("Teletransporte local ejecutado.", false)
+end)
+
+connect(clearWaypointButton.MouseButton1Click, function()
+    waypointCFrame = nil
+    notify("Posicion guardada eliminada.", false)
+end)
+
+connect(mouse.Button1Down, function()
+    if not alive
+        or not states["Click TP"]
+        or not UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+
+        return
+    end
+
+    local root = getCharacterParts(LP.Character)
+
+    if not root or not mouse.Hit then
+        return
+    end
+
+    moveLocalRoot(
+        root,
+        CFrame.new(
+            mouse.Hit.Position + Vector3.new(0, 3, 0)
+        )
+    )
 end)
 
 -- ESP
@@ -2511,10 +3273,13 @@ local function refreshESP()
         end
 
         local character = player.Character
+
         local humanoid = character
             and character:FindFirstChildOfClass("Humanoid")
+
         local root = character
             and character:FindFirstChild("HumanoidRootPart")
+
         local head = character
             and character:FindFirstChild("Head")
 
@@ -2551,7 +3316,12 @@ local function refreshESP()
 
         data.Name.Visible = cfg.espShowName
         data.Name.Position = UDim2.fromOffset(0, y)
-        data.Name.Size = UDim2.new(1, 0, 0, cfg.espNameSize + 5)
+        data.Name.Size = UDim2.new(
+            1,
+            0,
+            0,
+            cfg.espNameSize + 5
+        )
         data.Name.Text = player.DisplayName
         data.Name.TextSize = cfg.espNameSize
         data.Name.TextColor3 = paletteColor(cfg.espName)
@@ -2576,6 +3346,7 @@ local function refreshESP()
         end
 
         local maximum = math.max(1, humanoid.MaxHealth)
+
         local ratio = math.clamp(
             humanoid.Health / maximum,
             0,
@@ -2604,7 +3375,11 @@ local function refreshESP()
         end
 
         local shieldValue = getShield(player, character)
-        data.MaxShield = math.max(data.MaxShield, shieldValue)
+
+        data.MaxShield = math.max(
+            data.MaxShield,
+            shieldValue
+        )
 
         data.ShieldBack.Visible = cfg.espShowShield
         data.ShieldBack.Position = UDim2.fromOffset(
@@ -2616,7 +3391,11 @@ local function refreshESP()
             cfg.espShieldHeight
         )
         data.Shield.Size = UDim2.new(
-            math.clamp(shieldValue / data.MaxShield, 0, 1),
+            math.clamp(
+                shieldValue / data.MaxShield,
+                0,
+                1
+            ),
             0,
             1,
             0
@@ -2628,7 +3407,9 @@ local function refreshESP()
 
         local tool = character:FindFirstChildOfClass("Tool")
 
-        data.Weapon.Visible = cfg.espShowWeapon and tool ~= nil
+        data.Weapon.Visible =
+            cfg.espShowWeapon and tool ~= nil
+
         data.Weapon.Position = UDim2.fromOffset(0, y)
         data.Weapon.Size = UDim2.new(1, 0, 0, 18)
         data.Weapon.Text = tool and tool.Name or ""
@@ -2639,7 +3420,10 @@ local function refreshESP()
     end
 end
 
-connect(Players.PlayerRemoving, removeESP)
+connect(Players.PlayerRemoving, function(player)
+    removeESP(player)
+    unfreezePlayer(player)
+end)
 
 -- Seleccion de objetivos
 local function sameTeam(player, enabled)
@@ -2648,7 +3432,12 @@ local function sameTeam(player, enabled)
         and player.Team == LP.Team
 end
 
-local function getAimPosition(character, humanoid, partName, prediction)
+local function getAimPosition(
+    character,
+    humanoid,
+    partName,
+    prediction
+)
     local root = character:FindFirstChild("HumanoidRootPart")
 
     if not root then
@@ -2687,7 +3476,11 @@ local function getAimPosition(character, humanoid, partName, prediction)
     return position
 end
 
-local function positionIsVisible(character, position, ignoreWalls)
+local function positionIsVisible(
+    character,
+    position,
+    ignoreWalls
+)
     if ignoreWalls then
         return true
     end
@@ -2731,6 +3524,7 @@ local function targetFromPlayer(player, options)
     end
 
     local character = player.Character
+
     local humanoid = character
         and character:FindFirstChildOfClass("Humanoid")
 
@@ -2768,6 +3562,7 @@ local function targetFromPlayer(player, options)
     end
 
     local center = camera.ViewportSize / 2
+
     local screenDistance = (
         Vector2.new(
             screenPosition.X,
@@ -2800,7 +3595,7 @@ local function targetFromPlayer(player, options)
 end
 
 local function getTarget(options)
-    local best = nil
+    local best
     local bestScore = math.huge
 
     for _, player in ipairs(Players:GetPlayers()) do
@@ -2883,7 +3678,8 @@ local function enemyUnderCrosshair()
     end
 
     local model = result.Instance:FindFirstAncestorOfClass("Model")
-    local player = model and Players:GetPlayerFromCharacter(model)
+    local player = model
+        and Players:GetPlayerFromCharacter(model)
 
     if not player
         or player == LP
@@ -2894,7 +3690,8 @@ local function enemyUnderCrosshair()
 
     local humanoid = model:FindFirstChildOfClass("Humanoid")
 
-    return humanoid ~= nil and humanoid.Health > 0
+    return humanoid ~= nil
+        and humanoid.Health > 0
 end
 
 -- Activacion de funciones
@@ -2907,6 +3704,7 @@ setFeature = function(name, enabled)
     syncFeature(name)
 
     local character = LP.Character
+
     local humanoid = character
         and character:FindFirstChildOfClass("Humanoid")
 
@@ -2932,7 +3730,8 @@ setFeature = function(name, enabled)
     elseif name == "Spinbot" then
         if enabled and humanoid then
             if originalAutoRotate[humanoid] == nil then
-                originalAutoRotate[humanoid] = humanoid.AutoRotate
+                originalAutoRotate[humanoid] =
+                    humanoid.AutoRotate
             end
 
             humanoid.AutoRotate = false
@@ -2970,6 +3769,16 @@ setFeature = function(name, enabled)
         else
             disableFullbright()
         end
+    elseif name == "FOV personalizado" then
+        local camera = workspace.CurrentCamera
+
+        if enabled then
+            if camera then
+                savedCameraFOV = camera.FieldOfView
+            end
+        else
+            restoreCustomFOV()
+        end
     elseif name == "No Recoil"
         or name == "No Bullet Drop" then
 
@@ -3003,7 +3812,7 @@ setFeature = function(name, enabled)
 
         if enabled then
             task.spawn(function()
-                local detectedAt = nil
+                local detectedAt
 
                 while alive
                     and states.Triggerbot
@@ -3121,6 +3930,7 @@ if type(hookmetamethod) == "function"
                 function(self, ...)
                     local args = {...}
                     local method = getnamecallmethod()
+
                     local currentProvider =
                         shared.__UniversalMenuProvider
 
@@ -3142,7 +3952,8 @@ if type(hookmetamethod) == "function"
                             local target = currentProvider()
 
                             if target then
-                                local offset = target.Position - origin
+                                local offset =
+                                    target.Position - origin
 
                                 if offset.Magnitude > 0 then
                                     args[2] = offset.Unit * math.max(
@@ -3159,18 +3970,24 @@ if type(hookmetamethod) == "function"
 
                                             params.IgnoreWater =
                                                 oldParams.IgnoreWater
+
                                             params.RespectCanCollide =
                                                 oldParams.RespectCanCollide
+
                                             params.CollisionGroup =
                                                 oldParams.CollisionGroup
+
                                             params.BruteForceAllSlow =
                                                 oldParams.BruteForceAllSlow
                                         end
 
                                         params.FilterType =
-                                            Enum.RaycastFilterType.Include
+                                            Enum.RaycastFilterType.Exclude
+
                                         params.FilterDescendantsInstances = {
-                                            target.Character
+                                            target.Character,
+                                            LP.Character,
+                                            spawnFolder
                                         }
 
                                         args[3] = params
@@ -3191,21 +4008,491 @@ if type(hookmetamethod) == "function"
         end)
     end
 
-    shared.__UniversalMenuHooksInstalled = true
+    shared.__UniversalMenuHooksInstalled = indexInstalled
 end
+
+-- Circulos, mira y apuntado
+local function createCircle()
+    local circle = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 30
+    }, overlayGui)
+
+    new("UICorner", {
+        CornerRadius = UDim.new(1, 0)
+    }, circle)
+
+    local stroke = new("UIStroke", {
+        Thickness = 2,
+        Transparency = 0.1
+    }, circle)
+
+    return circle, stroke
+end
+
+local aimCircle, aimStroke = createCircle()
+local silentCircle, silentStroke = createCircle()
+local magicCircle, magicStroke = createCircle()
+
+local function updateFOVCircle(
+    circle,
+    stroke,
+    viewport,
+    visible,
+    radius,
+    color
+)
+    visible = visible and cfg.overlayEnabled
+
+    circle.Visible = visible
+
+    if not visible then
+        return
+    end
+
+    circle.Position = UDim2.fromOffset(
+        viewport.X / 2,
+        viewport.Y / 2
+    )
+
+    circle.Size = UDim2.fromOffset(
+        radius * 2,
+        radius * 2
+    )
+
+    if cfg.rainbowOverlay then
+        stroke.Color = Color3.fromHSV(
+            (os.clock() * 0.18) % 1,
+            1,
+            1
+        )
+    else
+        stroke.Color = paletteColor(color)
+    end
+end
+
+local function aimAtTarget(camera, target, delta)
+    local current = camera.CFrame
+
+    local desired = CFrame.lookAt(
+        current.Position,
+        target.Position
+    )
+
+    local direction = (
+        target.Position - current.Position
+    )
+
+    if direction.Magnitude <= 0 then
+        return
+    end
+
+    direction = direction.Unit
+
+    local dot = math.clamp(
+        current.LookVector:Dot(direction),
+        -1,
+        1
+    )
+
+    local angle = math.acos(dot)
+
+    local smoothing = cfg.safeMode
+        and math.max(4, cfg.aimSmooth)
+        or math.max(1, cfg.aimSmooth)
+
+    local alpha = 1 - math.exp(
+        -smoothing * delta
+    )
+
+    local maximumTurn = math.rad(
+        cfg.aimMaxTurn
+    ) * delta
+
+    local turnAlpha = maximumTurn
+        / math.max(angle, 0.0001)
+
+    camera.CFrame = current:Lerp(
+        desired,
+        math.min(alpha, turnAlpha)
+    )
+end
+
+local espElapsed = 0
+
+connect(RunService.RenderStepped, function(delta)
+    if not alive then
+        return
+    end
+
+    local camera = workspace.CurrentCamera
+
+    if not camera then
+        return
+    end
+
+    if states.Freecam then
+        updateFreecam(delta)
+    elseif states["FOV personalizado"] then
+        camera.FieldOfView = cfg.cameraFOV
+    end
+
+    local viewport = camera.ViewportSize
+    local center = viewport / 2
+
+    local crosshairVisible =
+        cfg.crosshairEnabled
+        and not states.Freecam
+
+    local crosshairColor =
+        paletteColor(cfg.crosshairColor)
+
+    if cfg.rainbowOverlay then
+        crosshairColor = Color3.fromHSV(
+            (os.clock() * 0.18) % 1,
+            1,
+            1
+        )
+    end
+
+    crosshairHorizontal.Visible = crosshairVisible
+    crosshairVertical.Visible = crosshairVisible
+
+    crosshairHorizontal.Position = UDim2.fromOffset(
+        center.X,
+        center.Y
+    )
+
+    crosshairVertical.Position =
+        crosshairHorizontal.Position
+
+    crosshairHorizontal.Size = UDim2.fromOffset(
+        cfg.crosshairSize * 2,
+        2
+    )
+
+    crosshairVertical.Size = UDim2.fromOffset(
+        2,
+        cfg.crosshairSize * 2
+    )
+
+    crosshairHorizontal.BackgroundColor3 =
+        crosshairColor
+
+    crosshairVertical.BackgroundColor3 =
+        crosshairColor
+
+
+    updateFOVCircle(
+        aimCircle,
+        aimStroke,
+        viewport,
+        cfg.overlayMode == "Siempre"
+            or (
+                states.Aimbot
+                and not states.Freecam
+            ),
+        cfg.aimFOV,
+        cfg.overlayColor
+    )
+
+    updateFOVCircle(
+        silentCircle,
+        silentStroke,
+                viewport,
+        states.Silent and not states.Freecam,
+        cfg.silentFOV,
+        cfg.silentOverlayColor
+    )
+
+    updateFOVCircle(
+        magicCircle,
+        magicStroke,
+        viewport,
+        states["Magic Bullets"]
+            and not states.Freecam,
+        cfg.silentFOV,
+        cfg.magicOverlayColor
+    )
+
+    if states.Aimbot and not states.Freecam then
+        local target
+
+        if cfg.aimSticky and aimbotPlayer then
+            target = targetFromPlayer(
+                aimbotPlayer,
+                aimOptions()
+            )
+        end
+
+        if not target then
+            target = getTarget(aimOptions())
+        end
+
+        if target then
+            if targetCandidate ~= target.Player then
+                targetCandidate = target.Player
+                targetSince = os.clock()
+            end
+
+            if os.clock() - targetSince
+                >= cfg.aimReaction then
+
+                aimbotPlayer = target.Player
+                aimAtTarget(camera, target, delta)
+            end
+        else
+            targetCandidate = nil
+            aimbotPlayer = nil
+        end
+    else
+        targetCandidate = nil
+        aimbotPlayer = nil
+    end
+
+    espElapsed += delta
+
+    if espElapsed >= 0.1 then
+        espElapsed = 0
+
+        if states.ESP then
+            refreshESP()
+        end
+    end
+end)
+
+-- Movimiento, proteccion, Anti Void y congelado
+connect(RunService.Heartbeat, function(delta)
+    if not alive then
+        return
+    end
+
+    performanceElapsed += delta
+    performanceFrames += 1
+
+    performanceLabel.Visible = cfg.showPerformance
+
+    if performanceElapsed >= 0.5 then
+        local fps = math.floor(
+            performanceFrames / performanceElapsed
+        )
+
+        local ping = 0
+
+        pcall(function()
+            ping = math.floor(
+                LP:GetNetworkPing() * 1000
+            )
+        end)
+
+        performanceLabel.Text =
+            "FPS: "
+            .. fps
+            .. " | Ping: "
+            .. ping
+            .. " ms"
+
+        performanceElapsed = 0
+        performanceFrames = 0
+    end
+
+    local character = LP.Character
+
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    local root = character
+        and character:FindFirstChild("HumanoidRootPart")
+
+    if root and humanoid and humanoid.Health > 0 then
+        local grounded =
+            humanoid.FloorMaterial ~= Enum.Material.Air
+
+        if grounded
+            and root.Position.Y > cfg.voidHeight + 20 then
+
+            lastSafePosition = root.Position
+        end
+
+        if states["Anti Void"]
+            and root.Position.Y < cfg.voidHeight
+            and lastSafePosition then
+
+            moveLocalRoot(
+                root,
+                CFrame.new(
+                    lastSafePosition
+                    + Vector3.new(0, 4, 0)
+                )
+            )
+
+            notify(
+                "Anti Void: posicion segura restaurada.",
+                false
+            )
+        end
+    end
+
+    if states.Speed
+        and humanoid
+        and humanoid.Health > 0 then
+
+        humanoid.WalkSpeed = cfg.walkSpeed
+    end
+
+    if states.Spinbot
+        and root
+        and humanoid
+        and humanoid.Health > 0 then
+
+        humanoid.AutoRotate = false
+
+        root.CFrame *= CFrame.Angles(
+            0,
+            math.rad(cfg.spinSpeed) * delta,
+            0
+        )
+    end
+
+    if states.Fly
+        and not states.Freecam
+        and root
+        and humanoid
+        and humanoid.Health > 0 then
+
+        local camera = workspace.CurrentCamera
+
+        if camera then
+            local velocity =
+                root:FindFirstChild("FlyV_" .. randomId)
+
+            local gyro =
+                root:FindFirstChild("FlyG_" .. randomId)
+
+            if not velocity then
+                velocity = new("BodyVelocity", {
+                    Name = "FlyV_" .. randomId,
+                    MaxForce = Vector3.new(
+                        100000,
+                        100000,
+                        100000
+                    )
+                }, root)
+            end
+
+            if not gyro then
+                gyro = new("BodyGyro", {
+                    Name = "FlyG_" .. randomId,
+                    MaxTorque = Vector3.new(
+                        100000,
+                        100000,
+                        100000
+                    ),
+                    P = 10000
+                }, root)
+            end
+
+            local direction = Vector3.zero
+            local cameraCFrame = camera.CFrame
+
+            if UIS:IsKeyDown(Enum.KeyCode.W) then
+                direction += cameraCFrame.LookVector
+            end
+
+            if UIS:IsKeyDown(Enum.KeyCode.S) then
+                direction -= cameraCFrame.LookVector
+            end
+
+            if UIS:IsKeyDown(Enum.KeyCode.A) then
+                direction -= cameraCFrame.RightVector
+            end
+
+            if UIS:IsKeyDown(Enum.KeyCode.D) then
+                direction += cameraCFrame.RightVector
+            end
+
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then
+                direction += Vector3.new(0, 1, 0)
+            end
+
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+                direction -= Vector3.new(0, 1, 0)
+            end
+
+            velocity.Velocity =
+                direction.Magnitude > 0
+                and direction.Unit * cfg.flySpeed
+                or Vector3.zero
+
+            gyro.CFrame = cameraCFrame
+        end
+    else
+        stopFly()
+    end
+
+    if states.Noclip and character then
+        for _, descendant in ipairs(
+            character:GetDescendants()
+        ) do
+            if descendant:IsA("BasePart") then
+                if noclipParts[descendant] == nil then
+                    noclipParts[descendant] =
+                        descendant.CanCollide
+                end
+
+                descendant.CanCollide = false
+            end
+        end
+    end
+
+    for player, data in pairs(frozenPlayers) do
+        local frozenCharacter =
+            data.Humanoid and data.Humanoid.Parent
+
+        if not player.Parent
+            or player.Character ~= frozenCharacter
+            or not data.Humanoid
+            or data.Humanoid.Health <= 0 then
+
+            unfreezePlayer(player)
+        else
+            data.Humanoid.WalkSpeed = 0
+            data.Humanoid.JumpPower = 0
+            data.Humanoid.JumpHeight = 0
+            data.Humanoid.AutoRotate = false
+
+            for part in pairs(data.Anchored) do
+                if part and part.Parent then
+                    part.Anchored = true
+                    part.AssemblyLinearVelocity =
+                        Vector3.zero
+
+                    part.AssemblyAngularVelocity =
+                        Vector3.zero
+                end
+            end
+        end
+    end
+end)
 
 -- Salto infinito y Anti AFK
 connect(UIS.JumpRequest, function()
-    if not states["Infinite Jump"] then
+    if not alive or not states["Infinite Jump"] then
         return
     end
 
     local character = LP.Character
+
     local humanoid = character
         and character:FindFirstChildOfClass("Humanoid")
 
     if humanoid and humanoid.Health > 0 then
-        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        humanoid:ChangeState(
+            Enum.HumanoidStateType.Jumping
+        )
     end
 end)
 
@@ -3214,389 +4501,72 @@ connect(LP.Idled, function()
         return
     end
 
-    VirtualUser:CaptureController()
-    VirtualUser:ClickButton2(Vector2.zero)
-end)
+    pcall(function()
+        VirtualUser:CaptureController()
 
--- Configuraciones
-local configFolder = "UniversalControlConfigs"
-local sessionConfigs = {}
-
-local filesAvailable =
-    type(writefile) == "function"
-    and type(readfile) == "function"
-
-if filesAvailable and type(makefolder) == "function" then
-    pcall(makefolder, configFolder)
-end
-
-local function cleanName(value)
-    value = tostring(value or "")
-    value = value:gsub("^%s+", ""):gsub("%s+$", "")
-    value = value:gsub("[^%w_%- ]", "")
-    value = value:gsub("%s+", "_")
-    value = string.sub(value, 1, 40)
-
-    return value ~= "" and value or nil
-end
-
-local function configPath(name)
-    return configFolder .. "/" .. name .. ".json"
-end
-
-local function captureConfig()
-    local hotkeys = {}
-
-    for _, name in ipairs(featureNames) do
-        hotkeys[name] = {
-            Key = keys[name] and keys[name].Name or nil,
-            Mode = modes[name]
-        }
-    end
-
-    return {
-        Settings = cfg,
-        Hotkeys = hotkeys,
-        MenuKey = menuKey and menuKey.Name or nil
-    }
-end
-
-local function applySavedConfig(data)
-    if type(data.Settings) ~= "table" then
-        error("Configuracion sin ajustes validos.")
-    end
-
-    for key, value in pairs(data.Settings) do
-        if key ~= "configName"
-            and type(value) == type(cfg[key]) then
-
-            cfg[key] = value
-        end
-    end
-
-    cfg.theme = math.clamp(
-        tonumber(cfg.theme) or 1,
-        1,
-        #themes
-    )
-
-    cfg.accent = math.clamp(
-        tonumber(cfg.accent) or 0,
-        0,
-        #palette
-    )
-
-    if type(data.Hotkeys) == "table" then
-        for _, name in ipairs(featureNames) do
-            setFeature(name, false)
-
-            local hotkey = data.Hotkeys[name]
-
-            if type(hotkey) == "table" then
-                keys[name] = nil
-
-                if type(hotkey.Key) == "string" then
-                    local ok, keyCode = pcall(function()
-                        return Enum.KeyCode[hotkey.Key]
-                    end)
-
-                    if ok then
-                        keys[name] = keyCode
-                    end
-                end
-
-                modes[name] = hotkey.Mode == "Hold"
-                    and "Hold"
-                    or "Toggle"
-            end
-
-            syncFeature(name)
-        end
-    end
-
-    menuKey = nil
-
-    if type(data.MenuKey) == "string" then
-        local ok, keyCode = pcall(function()
-            return Enum.KeyCode[data.MenuKey]
-        end)
-
-        if ok then
-            menuKey = keyCode
-        end
-    end
-
-    syncMenuKey()
-    refreshControls()
-
-    uiScale.Scale = cfg.uiScale
-    main.BackgroundTransparency = cfg.uiTransparency
-    mainGradient.Enabled = cfg.uiGradient
-    topGradient.Enabled = cfg.uiGradient
-
-    clearESP()
-    refreshWeaponGallery()
-    applyTheme()
-end
-
-saveNamedConfig = function()
-    local name = cleanName(cfg.configName)
-
-    if not name then
-        notify("Escribe un nombre valido.", true)
-        return
-    end
-
-    local ok, encoded = pcall(function()
-        return HttpService:JSONEncode(captureConfig())
+        VirtualUser:ClickButton2(
+            Vector2.new(0, 0)
+        )
     end)
-
-    if not ok then
-        notify("No se pudo codificar la configuracion.", true)
-        return
-    end
-
-    sessionConfigs[name] = encoded
-    local persisted = false
-
-    if filesAvailable then
-        persisted = pcall(function()
-            writefile(configPath(name), encoded)
-        end)
-    end
-
-    refreshConfigList()
-
-    notify(
-        persisted
-            and "Configuracion guardada."
-            or "Configuracion guardada solo en esta sesion.",
-        not persisted
-    )
-end
-
-local function readConfig(name)
-    if filesAvailable then
-        local ok, contents = pcall(function()
-            return readfile(configPath(name))
-        end)
-
-        if ok and type(contents) == "string" then
-            return contents
-        end
-    end
-
-    return sessionConfigs[name]
-end
-
-local function getConfigNames()
-    local found = {}
-
-    for name in pairs(sessionConfigs) do
-        found[name] = true
-    end
-
-    if filesAvailable and type(listfiles) == "function" then
-        local ok, files = pcall(listfiles, configFolder)
-
-        if ok and type(files) == "table" then
-            for _, path in ipairs(files) do
-                local name = tostring(path):match(
-                    "([^/\\]+)%.json$"
-                )
-
-                if name then
-                    found[name] = true
-                end
-            end
-        end
-    end
-
-    local names = {}
-
-    for name in pairs(found) do
-        table.insert(names, name)
-    end
-
-    table.sort(names)
-    return names
-end
-
-loadNamedConfig = function(requestedName)
-    local name = cleanName(requestedName or cfg.configName)
-
-    if not name then
-        notify("Escribe el nombre de la configuracion.", true)
-        return
-    end
-
-    local encoded = readConfig(name)
-
-    if not encoded then
-        notify("No se encontro la configuracion.", true)
-        return
-    end
-
-    local ok, data = pcall(function()
-        return HttpService:JSONDecode(encoded)
-    end)
-
-    if not ok or type(data) ~= "table" then
-        notify("La configuracion no es valida.", true)
-        return
-    end
-
-    local applied, err = pcall(applySavedConfig, data)
-
-    notify(
-        applied and "Configuracion cargada."
-            or "Error al cargar: " .. tostring(err),
-        not applied
-    )
-end
-
-deleteNamedConfig = function(requestedName)
-    local name = cleanName(requestedName or cfg.configName)
-
-    if not name then
-        notify("Escribe un nombre valido.", true)
-        return
-    end
-
-    sessionConfigs[name] = nil
-
-    if filesAvailable and type(delfile) == "function" then
-        pcall(function()
-            delfile(configPath(name))
-        end)
-    end
-
-    refreshConfigList()
-    notify("Configuracion borrada.", false)
-end
-
-refreshConfigList = function()
-    for _, child in ipairs(configList:GetChildren()) do
-        if child:IsA("Frame") or child:IsA("TextLabel") then
-            child:Destroy()
-        end
-    end
-
-    local names = getConfigNames()
-
-    if #names == 0 then
-        new("TextLabel", {
-            Size = UDim2.new(1, -6, 0, 30),
-            BackgroundTransparency = 1,
-            Text = "No hay configuraciones guardadas.",
-            TextColor3 = Color3.fromRGB(160, 160, 170),
-            Font = Enum.Font.Gotham,
-            TextSize = 13
-        }, configList)
-
-        return
-    end
-
-    for _, name in ipairs(names) do
-        local configName = name
-
-        local row = new("Frame", {
-            Size = UDim2.new(1, -6, 0, 36),
-            BackgroundColor3 = Color3.fromRGB(38, 43, 56),
-            BorderSizePixel = 0
-        }, configList)
-
-        corner(row)
-
-        local loadButton = new("TextButton", {
-            Position = UDim2.fromOffset(8, 4),
-            Size = UDim2.new(1, -92, 1, -8),
-            BackgroundTransparency = 1,
-            Text = configName,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextColor3 = Color3.fromRGB(235, 235, 240),
-            Font = Enum.Font.Gotham,
-            TextSize = 13
-        }, row)
-
-        local deleteButton = new("TextButton", {
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -5, 0, 5),
-            Size = UDim2.fromOffset(72, 26),
-            Text = "Borrar",
-            BackgroundColor3 = Color3.fromRGB(150, 55, 60),
-            TextColor3 = Color3.new(1, 1, 1),
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            BorderSizePixel = 0
-        }, row)
-
-        corner(deleteButton)
-
-        connect(loadButton.MouseButton1Click, function()
-            cfg.configName = configName
-            refreshControls()
-            loadNamedConfig(configName)
-        end)
-
-        connect(deleteButton.MouseButton1Click, function()
-            deleteNamedConfig(configName)
-        end)
-    end
-end
-
-connect(saveConfigButton.MouseButton1Click, function()
-    saveNamedConfig()
 end)
 
-connect(loadConfigButton.MouseButton1Click, function()
-    loadNamedConfig()
-end)
-
-connect(deleteConfigButton.MouseButton1Click, function()
-    deleteNamedConfig()
-end)
-
--- Teclado
+-- Teclado, Freecam y hotkeys
 connect(UIS.InputBegan, function(input, processed)
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then
-        return
-    end
-
-    if capturing == "__Menu" then
-        capturing = nil
-
-        menuKey = input.KeyCode ~= Enum.KeyCode.Escape
-            and input.KeyCode
-            or nil
-
-        syncMenuKey()
+    if not alive then
         return
     end
 
     if capturing then
-        local name = capturing
-        capturing = nil
+        if input.UserInputType
+            ~= Enum.UserInputType.Keyboard then
 
-        keys[name] = input.KeyCode ~= Enum.KeyCode.Escape
-            and input.KeyCode
-            or nil
+            return
+        end
 
-        syncFeature(name)
+        if input.KeyCode == Enum.KeyCode.Escape then
+            if controls[capturing] then
+                syncFeature(capturing)
+            end
+
+            capturing = nil
+            syncMenuKey()
+            return
+        end
+
+        if capturing == "__Menu" then
+            menuKey = input.KeyCode
+            capturing = nil
+            syncMenuKey()
+        else
+            local name = capturing
+
+            keys[name] = input.KeyCode
+            capturing = nil
+            syncFeature(name)
+        end
+
         return
     end
 
     if menuKey and input.KeyCode == menuKey then
-        main.Visible = not main.Visible
+        gui.Enabled = not gui.Enabled
         return
+    end
+
+    if states.Freecam
+        and input.UserInputType
+            == Enum.UserInputType.MouseButton2 then
+
+        UIS.MouseBehavior =
+            Enum.MouseBehavior.LockCurrentPosition
     end
 
     if processed then
         return
     end
 
-    for _, name in ipairs(featureNames) do
-        if keys[name] == input.KeyCode then
+    for name, key in pairs(keys) do
+        if key and input.KeyCode == key then
             if modes[name] == "Hold" then
                 setFeature(name, true)
             else
@@ -3609,86 +4579,526 @@ connect(UIS.InputBegan, function(input, processed)
 end)
 
 connect(UIS.InputEnded, function(input)
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then
+    if not alive then
         return
     end
 
-    for _, name in ipairs(featureNames) do
-        if modes[name] == "Hold"
-            and keys[name] == input.KeyCode then
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton2
+        and states.Freecam then
+
+        UIS.MouseBehavior =
+            Enum.MouseBehavior.Default
+    end
+
+    for name, key in pairs(keys) do
+        if key
+            and input.KeyCode == key
+            and modes[name] == "Hold" then
 
             setFeature(name, false)
-            break
         end
     end
 end)
 
-connect(UIS.WindowFocusReleased, function()
-    dragging = false
-    capturing = nil
+connect(UIS.InputChanged, function(input)
+    if not alive
+        or not states.Freecam
+        or input.UserInputType
+            ~= Enum.UserInputType.MouseMovement
+        or not UIS:IsMouseButtonPressed(
+            Enum.UserInputType.MouseButton2
+        ) then
 
-    for _, name in ipairs(featureNames) do
-        if modes[name] == "Hold" then
-            setFeature(name, false)
-        end
+        return
+    end
 
+    local sensitivity =
+        cfg.freecamSensitivity * 0.01
+
+    freecam.yaw -= input.Delta.X * sensitivity
+
+    freecam.pitch = math.clamp(
+        freecam.pitch - input.Delta.Y * sensitivity,
+        -math.rad(89),
+        math.rad(89)
+    )
+end)
+
+-- Reaparicion
+connect(LP.CharacterAdded, function(character)
+    if not alive then
+        return
+    end
+
+    lastSafePosition = nil
+    targetCandidate = nil
+    aimbotPlayer = nil
+
+    stopFly()
+    restoreNoclip()
+    disconnectGod()
+
+    if freecam.root then
+        disableFreecam()
+        states.Freecam = false
+        syncFeature("Freecam")
+    end
+
+    for _, name in ipairs({
+        "Fly",
+        "Speed",
+        "Spinbot",
+        "God local",
+        "Aimbot",
+        "Triggerbot",
+        "Rapid Fire"
+    }) do
+        states[name] = false
         syncFeature(name)
     end
 
-    syncMenuKey()
+    rapidToken += 1
+    triggerToken += 1
+
+    character:WaitForChild("Humanoid", 5)
+
+    if alive then
+        restoreSavedWeapons(character)
+    end
 end)
 
--- Arrastrar y minimizar
-local dragStart = Vector2.zero
-local startPosition = UDim2.new()
+-- Movimiento de la ventana
+local dragStart
+local startPosition
 
 connect(top.InputBegan, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton1
+        or input.UserInputType
+            == Enum.UserInputType.Touch then
 
         dragging = true
-        dragStart = Vector2.new(
-            input.Position.X,
-            input.Position.Y
-        )
+        dragStart = input.Position
         startPosition = main.Position
     end
 end)
 
 connect(UIS.InputChanged, function(input)
-    if not dragging then
+    if not dragging or not dragStart then
         return
     end
 
-    if input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType
+        ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType
+            ~= Enum.UserInputType.Touch then
 
-        local delta = Vector2.new(
-            input.Position.X,
-            input.Position.Y
-        ) - dragStart
-
-        main.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
+        return
     end
+
+    local difference = input.Position - dragStart
+
+    main.Position = UDim2.new(
+        startPosition.X.Scale,
+        startPosition.X.Offset + difference.X,
+        startPosition.Y.Scale,
+        startPosition.Y.Offset + difference.Y
+    )
 end)
 
 connect(UIS.InputEnded, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton1
+        or input.UserInputType
+            == Enum.UserInputType.Touch then
 
         dragging = false
+        dragStart = nil
     end
 end)
+
+-- Escala, transparencia y gradientes
+local previousRefreshAppearance = refreshAppearance
+
+refreshAppearance = function()
+    previousRefreshAppearance()
+
+    uiScale.Scale = cfg.uiScale
+    main.BackgroundTransparency = cfg.uiTransparency
+
+    mainGradient.Enabled = cfg.uiGradient
+    topGradient.Enabled = cfg.uiGradient
+end
+
+-- Configuraciones
+local memoryConfigurations = {}
+local configurationFolder = "UniversalControlConfigs"
+
+local function cleanConfigurationName(name)
+    name = tostring(name or "")
+
+    name = name:gsub(
+        "^%s+",
+        ""
+    ):gsub(
+        "%s+$",
+        ""
+    )
+
+    name = name:gsub(
+        "[^%w%-_ ]",
+        ""
+    )
+
+    return string.sub(name, 1, 50)
+end
+
+local function configurationPath(name)
+    return configurationFolder
+        .. "/"
+        .. cleanConfigurationName(name)
+        .. ".json"
+end
+
+local function serializeConfiguration()
+    local data = {
+        cfg = {},
+        keys = {},
+        modes = {},
+        menuKey = menuKey and menuKey.Name or nil
+    }
+
+    for key, value in pairs(cfg) do
+        local valueType = typeof(value)
+
+        if valueType == "number"
+            or valueType == "string"
+            or valueType == "boolean" then
+
+            data.cfg[key] = value
+        end
+    end
+
+    for name, key in pairs(keys) do
+        data.keys[name] = key and key.Name or nil
+    end
+
+    for name, mode in pairs(modes) do
+        data.modes[name] = mode
+    end
+
+    return HttpService:JSONEncode(data)
+end
+
+saveNamedConfig = function(name)
+    name = cleanConfigurationName(name)
+
+    if name == "" then
+        notify("Escribe un nombre de configuracion.", true)
+        return
+    end
+
+    local ok, encoded = pcall(
+        serializeConfiguration
+    )
+
+    if not ok then
+        notify("No se pudo serializar.", true)
+        return
+    end
+
+    memoryConfigurations[name] = encoded
+
+    if type(writefile) == "function" then
+        local saved, err = pcall(function()
+            if type(makefolder) == "function"
+                and type(isfolder) == "function"
+                and not isfolder(configurationFolder) then
+
+                makefolder(configurationFolder)
+            end
+
+            writefile(
+                configurationPath(name),
+                encoded
+            )
+        end)
+
+        if not saved then
+            notify(
+                "Guardada solo en sesion: "
+                    .. tostring(err),
+                true
+            )
+            refreshConfigList()
+            return
+        end
+    end
+
+    notify("Configuracion guardada: " .. name, false)
+    refreshConfigList()
+end
+
+loadNamedConfig = function(name)
+    name = cleanConfigurationName(name)
+
+    local encoded = memoryConfigurations[name]
+
+    if not encoded and type(readfile) == "function" then
+        pcall(function()
+            encoded = readfile(
+                configurationPath(name)
+            )
+        end)
+    end
+
+    if not encoded then
+        notify("Configuracion no encontrada.", true)
+        return
+    end
+
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(encoded)
+    end)
+
+    if not ok or type(data) ~= "table" then
+        notify("La configuracion esta dañada.", true)
+        return
+    end
+
+    for _, featureName in ipairs(featureNames) do
+        if states[featureName] then
+            setFeature(featureName, false)
+        end
+    end
+
+    if type(data.cfg) == "table" then
+        for key, value in pairs(data.cfg) do
+            if cfg[key] ~= nil
+                and typeof(cfg[key]) == typeof(value) then
+
+                cfg[key] = value
+            end
+        end
+    end
+
+    if type(data.keys) == "table" then
+        for name, keyName in pairs(data.keys) do
+            if keys[name] ~= nil
+                and type(keyName) == "string" then
+
+                pcall(function()
+                    keys[name] = Enum.KeyCode[keyName]
+                end)
+            end
+        end
+    end
+
+    if type(data.modes) == "table" then
+        for name, mode in pairs(data.modes) do
+            if modes[name]
+                and (
+                    mode == "Hold"
+                    or mode == "Toggle"
+                ) then
+
+                modes[name] = mode
+            end
+        end
+    end
+
+    menuKey = nil
+
+    if type(data.menuKey) == "string" then
+        pcall(function()
+            menuKey = Enum.KeyCode[data.menuKey]
+        end)
+    end
+
+    refreshControls()
+    syncAllFeatures()
+    syncMenuKey()
+    applyTheme()
+    refreshAppearance()
+
+    notify("Configuracion cargada: " .. name, false)
+end
+
+deleteNamedConfig = function(name)
+    name = cleanConfigurationName(name)
+    memoryConfigurations[name] = nil
+
+    if type(delfile) == "function" then
+        pcall(function()
+            delfile(configurationPath(name))
+        end)
+    end
+
+    notify("Configuracion eliminada.", false)
+    refreshConfigList()
+end
+
+local function configurationNames()
+    local names = {}
+    local seen = {}
+
+    for name in pairs(memoryConfigurations) do
+        seen[name] = true
+        table.insert(names, name)
+    end
+
+    if type(listfiles) == "function" then
+        pcall(function()
+            for _, path in ipairs(
+                listfiles(configurationFolder)
+            ) do
+                local name = string.match(
+                    path,
+                    "([^/\\]+)%.json$"
+                )
+
+                if name and not seen[name] then
+                    seen[name] = true
+                    table.insert(names, name)
+                end
+            end
+        end)
+    end
+
+    table.sort(names)
+
+    return names
+end
+
+refreshConfigList = function()
+    for _, child in ipairs(configList:GetChildren()) do
+        if child:IsA("TextButton")
+            or child:IsA("TextLabel") then
+
+            child:Destroy()
+        end
+    end
+
+    local names = configurationNames()
+
+    if #names == 0 then
+        local empty = makeLabel(
+            configList,
+            "No hay configuraciones guardadas.",
+            30
+        )
+
+        empty.Size = UDim2.new(1, -12, 0, 30)
+        return
+    end
+
+    for _, name in ipairs(names) do
+        local button = makeButton(
+            configList,
+            "Cargar: " .. name,
+            "Button"
+        )
+
+        button.Size = UDim2.new(1, -12, 0, 30)
+
+        connect(button.MouseButton1Click, function()
+            loadNamedConfig(name)
+        end)
+    end
+end
+
+connect(saveConfigButton.MouseButton1Click, function()
+    saveNamedConfig(cfg.configName)
+end)
+
+connect(loadConfigButton.MouseButton1Click, function()
+    loadNamedConfig(cfg.configName)
+end)
+
+connect(deleteConfigButton.MouseButton1Click, function()
+    deleteNamedConfig(cfg.configName)
+end)
+
+-- Cierre y restauracion completa
+local shuttingDown = false
+
+local function shutdown()
+    if shuttingDown then
+        return
+    end
+
+    shuttingDown = true
+    alive = false
+
+    rapidToken += 1
+    triggerToken += 1
+    restoreWeaponToken += 1
+    notificationToken += 1
+
+    disableFreecam()
+    restoreCustomFOV()
+    stopFly()
+    restoreNoclip()
+    disconnectGod()
+    disableFullbright()
+    clearESP()
+
+    local character = LP.Character
+
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
+    restoreSpeed(humanoid)
+    restoreSpin(character)
+
+    for player in pairs(frozenPlayers) do
+        unfreezePlayer(player)
+    end
+
+    for _, entry in ipairs(savedWeapons) do
+        if entry.Copy then
+            entry.Copy:Destroy()
+        end
+    end
+
+    table.clear(savedWeapons)
+    clearSpawnedObjects()
+
+    UIS.MouseBehavior =
+        Enum.MouseBehavior.Default
+
+    for _, connection in ipairs(connections) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+
+    table.clear(connections)
+
+    shared.__UniversalMenuProvider = nil
+    shared.__UniversalMenuCleanup = nil
+
+    pcall(function()
+        spawnFolder:Destroy()
+    end)
+
+    pcall(function()
+        gui:Destroy()
+    end)
+
+    pcall(function()
+        overlayGui:Destroy()
+    end)
+end
+
+shared.__UniversalMenuCleanup = shutdown
 
 local minimized = false
 
 connect(minimizeButton.MouseButton1Click, function()
     minimized = not minimized
+
     tabBar.Visible = not minimized
     content.Visible = not minimized
 
@@ -3699,499 +5109,22 @@ connect(minimizeButton.MouseButton1Click, function()
     minimizeButton.Text = minimized and "+" or "-"
 end)
 
--- Cierre
-local renderBind = "UniversalCamera_" .. randomId
-local shutdown
-
-shutdown = function()
-    if not alive then
-        return
-    end
-
-    alive = false
-    rapidToken += 1
-    triggerToken += 1
-    restoreWeaponToken += 1
-    dragging = false
-    capturing = nil
-
-    local character = LP.Character
-    local humanoid = character
-        and character:FindFirstChildOfClass("Humanoid")
-
-    restoreSpeed(humanoid)
-    restoreSpin(character)
-    stopFly()
-    restoreNoclip()
-    disableFreecam()
-    clearESP()
-    clearSpawnedObjects()
-    disableFullbright()
-
-    if humanoid then
-        pcall(function()
-            humanoid:SetStateEnabled(
-                Enum.HumanoidStateType.Dead,
-                true
-            )
-        end)
-    end
-
-    disconnectGod()
-
-    if humanoid and originalMaxHealth[humanoid] then
-        local maximum = originalMaxHealth[humanoid]
-        humanoid.MaxHealth = maximum
-        humanoid.Health = math.min(humanoid.Health, maximum)
-    end
-
-    for _, option in ipairs({"No Recoil", "No Bullet Drop"}) do
-        pcall(function()
-            if type(Adapter.SetWeaponOption) == "function" then
-                Adapter.SetWeaponOption(option, false)
-            elseif type(Adapter.SetOption) == "function" then
-                Adapter.SetOption(option, false)
-            end
-        end)
-    end
-
-    for _, entry in ipairs(savedWeapons) do
-        if entry.Copy then
-            entry.Copy:Destroy()
-        end
-    end
-
-    table.clear(savedWeapons)
-
-    if shared.__UniversalMenuProvider == provider then
-        shared.__UniversalMenuProvider = nil
-    end
-
-    for _, connection in ipairs(connections) do
-        connection:Disconnect()
-    end
-
-    RunService:UnbindFromRenderStep(renderBind)
-
-    spawnFolder:Destroy()
-    gui:Destroy()
-    overlayGui:Destroy()
-
-    if shared.__UniversalMenuCleanup == shutdown then
-        shared.__UniversalMenuCleanup = nil
-    end
-end
-
-shared.__UniversalMenuCleanup = shutdown
 connect(closeButton.MouseButton1Click, shutdown)
 connect(panicButton.MouseButton1Click, shutdown)
 
--- Reaparicion
-connect(LP.CharacterAdded, function(character)
-    noclipParts = {}
-    disconnectGod()
-
-    if states.Freecam then
-        disableFreecam()
-        states.Freecam = false
-        syncFeature("Freecam")
-    end
-
-    task.spawn(restoreSavedWeapons, character)
-
-    local humanoid = character:WaitForChild("Humanoid", 5)
-
-    if not humanoid or not alive then
-        return
-    end
-
-    originalWalkSpeed[humanoid] = humanoid.WalkSpeed
-    originalMaxHealth[humanoid] = humanoid.MaxHealth
-    originalAutoRotate[humanoid] = humanoid.AutoRotate
-
-    if states.Speed then
-        humanoid.WalkSpeed = cfg.walkSpeed
-    end
-
-    if states.Spinbot then
-        humanoid.AutoRotate = false
-    end
-
-    if states["God local"] then
-        applyGod(character)
-    end
-end)
-
--- Movimiento y ESP
-local espTimer = 0
-local spinAngle = 0
-
-connect(RunService.Heartbeat, function(delta)
-    if not alive then
-        return
-    end
-
-    local camera = workspace.CurrentCamera
-    local character = LP.Character
-    local humanoid = character
-        and character:FindFirstChildOfClass("Humanoid")
-    local root = character
-        and character:FindFirstChild("HumanoidRootPart")
-
-    if states.Speed and humanoid and humanoid.Health > 0 then
-        if not originalWalkSpeed[humanoid] then
-            originalWalkSpeed[humanoid] = humanoid.WalkSpeed
-        end
-
-        humanoid.WalkSpeed = cfg.safeMode
-            and math.min(cfg.walkSpeed, 80)
-            or cfg.walkSpeed
-    end
-
-    if states.Noclip and character then
-        local currentParts = {}
-
-        for _, descendant in ipairs(character:GetDescendants()) do
-            if descendant:IsA("BasePart") then
-                currentParts[descendant] = true
-
-                if descendant.CanCollide then
-                    if noclipParts[descendant] == nil then
-                        noclipParts[descendant] = descendant.CanCollide
-                    end
-
-                    descendant.CanCollide = false
-                end
-            end
-        end
-
-        for part, oldValue in pairs(noclipParts) do
-            if not part.Parent or not currentParts[part] then
-                if part.Parent then
-                    part.CanCollide = oldValue
-                end
-
-                noclipParts[part] = nil
-            end
-        end
-    end
-
-    if states.Spinbot
-        and humanoid
-        and root
-        and humanoid.Health > 0 then
-
-        humanoid.AutoRotate = false
-
-        spinAngle = (
-            spinAngle + math.rad(cfg.spinSpeed) * delta
-        ) % (math.pi * 2)
-
-        root.CFrame = CFrame.new(root.Position)
-            * CFrame.Angles(0, spinAngle, 0)
-    end
-
-    if states.Fly
-        and camera
-        and root
-        and humanoid
-        and humanoid.Health > 0 then
-
-        local velocity = root:FindFirstChild("FlyV_" .. randomId)
-
-        if not velocity then
-            velocity = new("BodyVelocity", {
-                Name = "FlyV_" .. randomId,
-                MaxForce = Vector3.new(100000, 100000, 100000),
-                Velocity = Vector3.zero
-            }, root)
-        end
-
-        local gyro = root:FindFirstChild("FlyG_" .. randomId)
-
-        if not gyro then
-            gyro = new("BodyGyro", {
-                Name = "FlyG_" .. randomId,
-                MaxTorque = Vector3.new(100000, 100000, 100000),
-                P = 10000
-            }, root)
-        end
-
-        local direction = Vector3.zero
-
-        if UIS:IsKeyDown(Enum.KeyCode.W) then
-            direction += camera.CFrame.LookVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.S) then
-            direction -= camera.CFrame.LookVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.A) then
-            direction -= camera.CFrame.RightVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.D) then
-            direction += camera.CFrame.RightVector
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then
-            direction += Vector3.new(0, 1, 0)
-        end
-
-        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
-            direction -= Vector3.new(0, 1, 0)
-        end
-
-        local speed = cfg.safeMode
-            and math.min(cfg.flySpeed, 120)
-            or cfg.flySpeed
-
-        velocity.Velocity = direction.Magnitude > 0
-            and direction.Unit * speed
-            or Vector3.zero
-
-        gyro.CFrame = CFrame.lookAt(
-            root.Position,
-            root.Position + camera.CFrame.LookVector
-        )
-    else
-        stopFly()
-    end
-
-    espTimer += delta
-
-    if espTimer >= 0.35 then
-        espTimer = 0
-
-        if states.ESP then
-            refreshESP()
-        else
-            clearESP()
-        end
-    end
-end)
-
--- Overlay, Freecam y Aimbot
-local function createFOVCircle()
-    local circle = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundTransparency = 1,
-        ZIndex = 20
-    }, overlayGui)
-
-    new("UICorner", {
-        CornerRadius = UDim.new(1, 0)
-    }, circle)
-
-    local stroke = new("UIStroke", {
-        Thickness = 1.5,
-        Transparency = 0.1
-    }, circle)
-
-    return circle, stroke
-end
-
-local aimCircle, aimStroke = createFOVCircle()
-local silentCircle, silentStroke = createFOVCircle()
-local magicCircle, magicStroke = createFOVCircle()
-
-local function updateFOVCircle(
-    circle,
-    stroke,
-    viewport,
-    enabled,
-    radius,
-    color
-)
-    circle.Position = UDim2.fromOffset(
-        viewport.X / 2,
-        viewport.Y / 2
-    )
-
-    circle.Size = UDim2.fromOffset(
-        radius * 2,
-        radius * 2
-    )
-
-    circle.Visible = cfg.overlayEnabled and enabled
-    stroke.Color = paletteColor(color)
-end
-
-RunService:BindToRenderStep(
-    renderBind,
-    Enum.RenderPriority.Camera.Value + 1,
-    function(delta)
-        if not alive then
-            return
-        end
-
-        local camera = workspace.CurrentCamera
-
-        if not camera then
-            return
-        end
-
-        local viewport = camera.ViewportSize
-
-        updateFOVCircle(
-            aimCircle,
-            aimStroke,
-            viewport,
-            states.Aimbot and not states.Freecam,
-            cfg.aimFOV,
-            cfg.overlayColor
-        )
-
-        updateFOVCircle(
-            silentCircle,
-            silentStroke,
-            viewport,
-            states.Silent and not states.Freecam,
-            cfg.silentFOV,
-            cfg.silentOverlayColor
-        )
-
-        updateFOVCircle(
-            magicCircle,
-            magicStroke,
-            viewport,
-            states["Magic Bullets"] and not states.Freecam,
-            cfg.silentFOV,
-            cfg.magicOverlayColor
-        )
-
-        if states.Freecam then
-            updateFreecam(delta)
-            return
-        end
-
-        if not states.Aimbot then
-            aimbotPlayer = nil
-            targetCandidate = nil
-            return
-        end
-
-        local options = aimOptions()
-        local target = nil
-
-        if cfg.aimSticky and aimbotPlayer then
-            target = targetFromPlayer(aimbotPlayer, options)
-
-            if not target then
-                aimbotPlayer = nil
-            end
-        end
-
-        if not target then
-            target = getTarget(options)
-
-            if target then
-                aimbotPlayer = target.Player
-            end
-        end
-
-        if not target then
-            targetCandidate = nil
-            return
-        end
-
-        if target.Player ~= targetCandidate then
-            targetCandidate = target.Player
-            targetSince = os.clock()
-        end
-
-        local reaction = cfg.safeMode
-            and math.max(cfg.aimReaction, 0.06)
-            or cfg.aimReaction
-
-        if os.clock() - targetSince < reaction then
-            return
-        end
-
-        local cameraPosition = camera.CFrame.Position
-        local currentLook = camera.CFrame.LookVector
-        local desiredLook = (
-            target.Position - cameraPosition
-        ).Unit
-
-        local desired = CFrame.lookAt(
-            cameraPosition,
-            target.Position,
-            camera.CFrame.UpVector
-        )
-
-        local response = 64 / math.max(0.1, cfg.aimSmooth)
-
-        if cfg.safeMode then
-            response = math.min(response, 28)
-        end
-
-        local alpha = 1 - math.exp(-response * delta)
-        local dot = math.clamp(
-            currentLook:Dot(desiredLook),
-            -1,
-            1
-        )
-        local angle = math.acos(dot)
-
-        if angle < 0.0001 then
-            camera.CFrame = desired
-            return
-        end
-
-        local maximumTurn = cfg.safeMode
-            and math.min(cfg.aimMaxTurn, 720)
-            or cfg.aimMaxTurn
-
-        local maximumStep = math.rad(maximumTurn) * delta
-
-        if angle > maximumStep then
-            alpha = math.min(alpha, maximumStep / angle)
-        end
-
-        camera.CFrame = camera.CFrame:Lerp(
-            desired,
-            math.clamp(alpha, 0, 1)
-        )
-    end
-)
-
-connect(UIS.InputChanged, function(input)
-    if not states.Freecam then
-        return
-    end
-
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        or not UIS:IsMouseButtonPressed(
-            Enum.UserInputType.MouseButton2
-        ) then
-
-        return
-    end
-
-    freecam.yaw -= input.Delta.X * cfg.freecamSensitivity * 0.01
-    freecam.pitch = math.clamp(
-        freecam.pitch
-            - input.Delta.Y * cfg.freecamSensitivity * 0.01,
-        -math.pi / 2 + 0.01,
-        math.pi / 2 - 0.01
-    )
-end)
-
-mainGradient.Enabled = cfg.uiGradient
-topGradient.Enabled = cfg.uiGradient
-main.BackgroundTransparency = cfg.uiTransparency
-uiScale.Scale = cfg.uiScale
-
-refreshWeaponGallery()
+-- Inicio
+refreshControls()
+refreshAppearance()
 refreshConfigList()
 selectTab("Movimiento")
-applyTheme()
 
-notify("Menu universal cargado.", false)
+task.delay(1, function()
+    if alive then
+        refreshWeaponGallery()
+    end
+end)
 
-print("Universal Control cargado.")
-print("Freecam: K. Menu: RightControl.")
-print("Dinero real, cajas, armas y vehiculos requieren adaptadores por juego.")
-print("Las copias locales se reponen al reaparecer, pero su daño depende del servidor.")
+notify(
+    "Menu cargado. RightControl muestra u oculta la interfaz.",
+    false
+)

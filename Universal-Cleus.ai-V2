@@ -51,6 +51,9 @@ local RecoilRef
 local Shutdown
 local Freeze
 local Unfreeze
+local RemoveESP
+local Notify
+local BridgeWrite
 local BridgeLogLabel
 
 local OriginalSpeed = setmetatable({}, {__mode = "k"})
@@ -566,7 +569,28 @@ for index, spec in ipairs(ExtraThemeSpecs) do
 end
 
 local function Connect(signal, callback)
-    local connection = signal:Connect(callback)
+    if type(callback) ~= "function" then
+        return nil
+    end
+
+    local connection = signal:Connect(function(...)
+        local ok, err = pcall(callback, ...)
+
+        if not ok then
+            local text = tostring(err)
+
+            if BridgeWrite then
+                BridgeWrite("ERROR: " .. text)
+            else
+                print("[UC4] ERROR: " .. text)
+            end
+
+            if Alive and Notify then
+                Notify(text, true)
+            end
+        end
+    end)
+
     table.insert(Connections, connection)
     return connection
 end
@@ -1030,7 +1054,12 @@ local function Toast(text, isError)
     end)
 end
 
-local function Notify(text, isError)
+Notify = function(text, isError)
+    if not Alive then
+        print("[UC4] " .. tostring(text))
+        return
+    end
+
     NotifyToken += 1
     local token = NotifyToken
 
@@ -1643,20 +1672,16 @@ pcall(function()
 end)
 
 pcall(function()
-    ItemUtilsModule = require(
-        ReplicatedStorage.Modules.Game.Inventory.ItemUtils
-    )
+    ItemUtilsModule = require(ReplicatedStorage.Modules.Game.Inventory.ItemUtils)
 end)
 
 pcall(function()
-    CrateUIModule = require(
-        ReplicatedStorage.Modules.Game.CrateSystem.CrateUI
-    )
+    CrateUIModule = require(ReplicatedStorage.Modules.Game.CrateSystem.CrateUI)
 end)
 
 local BridgeLog = {}
 
-local function BridgeWrite(text)
+BridgeWrite = function(text)
     text = tostring(text)
     print("[UC4] " .. text)
 
@@ -1666,38 +1691,46 @@ local function BridgeWrite(text)
         table.remove(BridgeLog, 1)
     end
 
-    if BridgeLogLabel then
+    if BridgeLogLabel and BridgeLogLabel.Parent then
         BridgeLogLabel.Text = table.concat(BridgeLog, "\n")
     end
 end
 
 local function NetGet(name, ...)
-    if GetRemote then
-        local ok, a, b = pcall(function()
-            return GetRemote:InvokeServer(name, ...)
-        end)
+    local args = {name, ...}
 
-        return ok, a, b
+    if GetRemote then
+        local ok, a, b = pcall(GetRemote.InvokeServer, GetRemote, unpack(args))
+
+        if ok then
+            return true, a, b
+        end
     end
 
     if NetModule and type(NetModule.get) == "function" then
-        local ok, a, b = pcall(NetModule.get, name, ...)
+        local ok, a, b = pcall(NetModule.get, unpack(args))
 
-        return ok, a, b
+        if ok then
+            return true, a, b
+        end
     end
 
     return false
 end
 
 local function NetSend(name, ...)
+    local args = {name, ...}
+
     if SendRemote then
-        return pcall(function()
-            SendRemote:FireServer(name, ...)
-        end)
+        local ok = pcall(SendRemote.FireServer, SendRemote, unpack(args))
+
+        if ok then
+            return true
+        end
     end
 
     if NetModule and type(NetModule.send) == "function" then
-        return pcall(NetModule.send, name, ...)
+        return pcall(NetModule.send, unpack(args))
     end
 
     return false
@@ -1718,9 +1751,7 @@ end
 
 local function ProbeSend(candidates, ...)
     for _, name in ipairs(candidates) do
-        local ok = NetSend(name, ...)
-
-        if ok then
+        if NetSend(name, ...) then
             BridgeWrite("Enviado: " .. name)
             return name
         end
@@ -1759,12 +1790,8 @@ local CrateSendNames = {
     "open_crate", "crate_open", "buy_crate", "spin_crate"
 }
 
-local function GetItemsFolder()
-    return ReplicatedStorage:FindFirstChild("Items")
-end
-
 local function ItemFolder(kind)
-    local items = GetItemsFolder()
+    local items = ReplicatedStorage:FindFirstChild("Items")
     return items and items:FindFirstChild(kind)
 end
 
@@ -1830,12 +1857,14 @@ local function GiveMoney(amount)
     local name = ProbeGet(MoneyGetNames, amount)
 
     if name then
+        LocalCash(amount)
         return true, "Dinero pedido con '" .. name .. "'."
     end
 
     name = ProbeSend(MoneySendNames, amount)
 
     if name then
+        LocalCash(amount)
         return true, "Dinero enviado con '" .. name .. "'."
     end
 
@@ -1878,26 +1907,20 @@ end
 
 local function EquipWeapon(name)
     local character = LP.Character
-    local _, humanoid = character and character:FindFirstChild("HumanoidRootPart"),
-        character and character:FindFirstChildOfClass("Humanoid")
+
+    if not character then
+        return false, "Sin personaje."
+    end
+
+    local _, humanoid = character:FindFirstChild("HumanoidRootPart"),
+        character:FindFirstChildOfClass("Humanoid")
 
     if not humanoid then
-        return false, "Sin personaje."
+        return false, "Sin humanoid."
     end
 
     local backpack = LP:FindFirstChild("Backpack")
     local tool = backpack and backpack:FindFirstChild(name, true)
-
-    if not tool then
-        for _, object in ipairs(character:GetChildren()) do
-            if object:IsA("Tool") and object.Name:lower():find(
-                name:lower(), 1, true
-            ) then
-                tool = object
-                break
-            end
-        end
-    end
 
     if not tool or not tool:IsA("Tool") then
         return false, "No hay herramienta con ese nombre."
@@ -2001,23 +2024,15 @@ local function OpenCrate(crateName)
         _, option = CratePrice(crate)
     end
 
-    local display = crate:GetAttribute("DisplayName") or crate.Name
+    local display = tostring(crate:GetAttribute("DisplayName") or crate.Name)
 
-    local netName = ProbeGet(
-        CrateGetNames,
-        tostring(display),
-        tostring(option or "")
-    )
+    local netName = ProbeGet(CrateGetNames, display, tostring(option or ""))
 
     if netName then
         return true, "Caja pedida con '" .. netName .. "'."
     end
 
-    netName = ProbeSend(
-        CrateSendNames,
-        tostring(display),
-        tostring(option or "")
-    )
+    netName = ProbeSend(CrateSendNames, display, tostring(option or ""))
 
     if netName then
         return true, "Caja enviada con '" .. netName .. "'."
@@ -2027,7 +2042,7 @@ local function OpenCrate(crateName)
         local options = crate:FindFirstChild("CrateOptions")
         local ok = pcall(function()
             CrateUIModule.open(
-                tostring(display),
+                display,
                 crate:GetAttribute("NoAllCategory"),
                 options,
                 false
@@ -2049,6 +2064,7 @@ local function DumpDiagnostics()
     BridgeWrite("Net module: " .. tostring(NetModule ~= nil))
     BridgeWrite("Data module: " .. tostring(DataModule ~= nil))
     BridgeWrite("ItemUtils: " .. tostring(ItemUtilsModule ~= nil))
+    BridgeWrite("Items.gun: " .. tostring(ItemFolder("gun") ~= nil))
     BridgeWrite("Armas: " .. #ListItemNames("gun"))
     BridgeWrite("Cajas: " .. #FindCrates())
 
@@ -2101,12 +2117,6 @@ Number(AdvancedMovePage, "PlatformSize", "Tamaño plataforma", 2, 30)
 Number(AdvancedMovePage, "PlatformTransparency", "Transparencia plataforma", 0, 1)
 ColorControl(AdvancedMovePage, "PlatformColor", "Color plataforma")
 
-Label(
-    AdvancedMovePage,
-    "Orbit gira alrededor del punto actual. Wall Climb necesita mantener W pegado a una pared.",
-    40
-)
-
 Feature(FreecamPage, "Freecam", "K", "Toggle")
 Number(FreecamPage, "FreecamSpeed", "Velocidad", 5, 1000, 5)
 Number(FreecamPage, "FreecamBoost", "Multiplicador Shift", 1, 8)
@@ -2114,12 +2124,6 @@ Number(FreecamPage, "FreecamAcceleration", "Aceleracion", 1, 30)
 Number(FreecamPage, "FreecamSensitivity", "Sensibilidad", 0.02, 0.6)
 Number(FreecamPage, "FreecamFOV", "FOV", 30, 120)
 Bool(FreecamPage, "FreecamFreeze", "Inmovilizar el cuerpo")
-
-Label(
-    FreecamPage,
-    "WASD mueve la camara. Espacio sube, Ctrl baja, Shift acelera y el boton derecho gira.",
-    42
-)
 
 -- YO
 Feature(SelfPage, "Godmode", "G", "Toggle")
@@ -2135,12 +2139,6 @@ Number(SelfPage, "VoidHeight", "Altura de Anti Void", -1000, -20)
 Number(SelfPage, "HealthRestoreDelay", "Intervalo de recuperacion God", 0.01, 1)
 Bool(SelfPage, "LegitMode", "Modo prudente y tiempos variables")
 Number(SelfPage, "HumanJitter", "Variacion humana de tiempos", 0, 0.6)
-
-Label(
-    SelfPage,
-    "Godmode restaura vida localmente. El servidor conserva la autoridad y puede revertirlo.",
-    45
-)
 
 -- OTRO PLAYER
 TextControl(OtherPage, "TargetPlayer", "Jugador objetivo", "Nombre exacto o parcial")
@@ -2574,10 +2572,11 @@ New("UIListLayout", {
 
 -- DIAGNOSTICO
 local DiagButton = Button(DiagPage, "Ejecutar diagnostico", "Accent")
+local SmokeButton = Button(DiagPage, "Probar motor interno", "Good")
 local ClearDiag = Button(DiagPage, "Limpiar registro", "Warn")
 
 BridgeLogLabel = New("TextLabel", {
-    Size = UDim2.new(1, -4, 0, 420),
+    Size = UDim2.new(1, -4, 0, 400),
     BackgroundTransparency = 1,
     Text = "Pulsa ejecutar diagnostico.",
     TextWrapped = true,
@@ -2689,15 +2688,15 @@ local AimCircle, AimStroke = MakeCircle()
 local SilentCircle, SilentStroke = MakeCircle()
 local MagicCircle, MagicStroke = MakeCircle()
 
-local function GetHumanoid()
-    local _, humanoid = Parts(LP.Character)
-    return humanoid
-end
-
 local function Parts(character)
     return
         character and character:FindFirstChild("HumanoidRootPart"),
         character and character:FindFirstChildOfClass("Humanoid")
+end
+
+local function GetHumanoid()
+    local _, humanoid = Parts(LP.Character)
+    return humanoid
 end
 
 local function Firing()
@@ -3230,13 +3229,6 @@ Connect(ReviveSelf.MouseButton1Click, function()
     local root = Parts(LP.Character)
     local oldPosition = root and root.CFrame
 
-    local ok = AdapterCall({"ReviveSelf", "RespawnSelf", "Revive"}, LP)
-
-    if ok then
-        Notify("Reaparicion solicitada al servidor.", false)
-        return
-    end
-
     local recovered = LocalRevive(LP)
 
     if not recovered then
@@ -3255,12 +3247,7 @@ Connect(ReviveSelf.MouseButton1Click, function()
         end)
     end
 
-    Notify(
-        recovered
-            and "Recuperacion local intentada; no garantiza revivir real."
-            or "No se pudo solicitar reaparicion.",
-        true
-    )
+    Notify(recovered and "Revivir local intentado." or "No se pudo revivir.", true)
 end)
 
 local function RefreshTargetList(force)
@@ -3330,15 +3317,11 @@ local function RefreshTargetList(force)
             end)
 
             Mini("Curar", "Good", 188, function()
-                if not LocalHeal(player) then
-                    Notify("No se pudo curar.", true)
-                end
+                Notify(LocalHeal(player) and "Curado." or "No se pudo curar.", false)
             end)
 
             Mini("Matar", "Danger", 248, function()
-                if not LocalKill(player) then
-                    Notify("No se pudo matar.", true)
-                end
+                Notify(LocalKill(player) and "Matar enviado." or "Fallo.", false)
             end)
 
             Mini("Ver", "Button", 308, function()
@@ -3371,7 +3354,10 @@ Connect(Players.PlayerAdded, function()
 end)
 
 Connect(Players.PlayerRemoving, function(player)
-    RemoveESP(player)
+    if RemoveESP then
+        RemoveESP(player)
+    end
+
     Unfreeze(player)
 
     if Spectating == player then
@@ -3398,10 +3384,7 @@ Connect(ReviveOther.MouseButton1Click, function()
         return
     end
 
-    Notify(
-        LocalRevive(player) and "Revivir intentado." or "No se pudo revivir.",
-        false
-    )
+    Notify(LocalRevive(player) and "Revivir intentado." or "No se pudo revivir.", false)
 end)
 
 Connect(KillOther.MouseButton1Click, function()
@@ -3677,32 +3660,6 @@ Connect(StopSpectate.MouseButton1Click, function()
         camera.CameraSubject = humanoid
     end
 end)
-
-local function AllTools()
-    local result = {}
-    local seen = {}
-
-    for _, container in ipairs({
-        LP:FindFirstChild("Backpack"),
-        LP.Character,
-        StarterPack
-    }) do
-        if container then
-            for _, object in ipairs(container:GetDescendants()) do
-                if object:IsA("Tool") and not seen[object] then
-                    seen[object] = true
-                    table.insert(result, object)
-                end
-            end
-        end
-    end
-
-    table.sort(result, function(a, b)
-        return a.Name:lower() < b.Name:lower()
-    end)
-
-    return result
-end
 
 local function RememberWeapon(name, copy)
     for _, entry in ipairs(SavedWeapons) do
@@ -4308,7 +4265,7 @@ local R6Bones = {
     {"Torso", "Left Leg"}, {"Torso", "Right Leg"}
 }
 
-local function RemoveESP(player)
+RemoveESP = function(player)
     local data = ESPObjects[player]
 
     if not data then
@@ -5014,7 +4971,7 @@ Connect(ListCrates.MouseButton1Click, function()
         table.insert(
             lines,
             tostring(crate:GetAttribute("DisplayName") or crate.Name)
-            .. " | mejor opcion: " .. tostring(option)
+            .. " | opcion: " .. tostring(option)
             .. " | precio: " .. tostring(price)
         )
     end
@@ -5036,6 +4993,23 @@ Connect(OpenCrateBtn.MouseButton1Click, function()
 end)
 
 Connect(DiagButton.MouseButton1Click, DumpDiagnostics)
+
+Connect(SmokeButton.MouseButton1Click, function()
+    BridgeWrite("--- PRUEBA DE MOTOR ---")
+
+    local root, humanoid = Parts(LP.Character)
+    BridgeWrite("Parts: root=" .. tostring(root ~= nil)
+        .. " humanoid=" .. tostring(humanoid ~= nil))
+    BridgeWrite("GetHumanoid: " .. tostring(GetHumanoid() ~= nil))
+    BridgeWrite("UIListLayout tabs: " .. tostring(#Tabs))
+    BridgeWrite("Features: " .. tostring(#FeatureOrder))
+
+    local ok, err = pcall(function()
+        Notify("Prueba interna OK", false)
+    end)
+
+    BridgeWrite("Notify: " .. tostring(ok) .. " " .. tostring(err))
+end)
 
 Connect(ClearDiag.MouseButton1Click, function()
     table.clear(BridgeLog)
@@ -7624,7 +7598,8 @@ RefreshAppearance()
 SelectTab("MOVIMIENTO")
 
 BridgeWrite("Puente listo. Get=" .. tostring(GetRemote ~= nil)
-    .. " Send=" .. tostring(SendRemote ~= nil))
+    .. " Send=" .. tostring(SendRemote ~= nil)
+    .. " Items.gun=" .. tostring(ItemFolder("gun") ~= nil))
 
 task.delay(1, function()
     if Alive then
@@ -7632,7 +7607,4 @@ task.delay(1, function()
     end
 end)
 
-Notify(
-    "Menu cargado. RightControl muestra u oculta la interfaz.",
-    false
-)
+Notify("Menu cargado. RightControl muestra u oculta la interfaz.", false)

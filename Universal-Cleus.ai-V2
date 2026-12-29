@@ -29,8 +29,7 @@ local Connections = {}
 local Refreshers = {}
 local Painted = {}
 local SizedButtons = {}
-local FontTargets = {}
-local SizeTargets = {}
+local FixedButtons = setmetatable({}, {__mode = "k"})
 local Features = {}
 local FeatureOrder = {}
 local FeaturePage = {}
@@ -49,6 +48,10 @@ local Slots = {}
 local TouchHeld = false
 local FiringRef = false
 local RecoilRef
+local Shutdown
+local Freeze
+local Unfreeze
+local BridgeLogLabel
 
 local OriginalSpeed = setmetatable({}, {__mode = "k"})
 local OriginalRotate = setmetatable({}, {__mode = "k"})
@@ -270,6 +273,7 @@ local C = {
     ShowFps = false,
     Animations = true,
     Search = "",
+    WeaponSearch = "",
     GuiX = 40,
     GuiY = 25,
 
@@ -700,9 +704,7 @@ local MainStroke = New("UIStroke", {
 
 Paint(MainStroke, "Color", "Border")
 
-local ScaleObject = New("UIScale", {
-    Scale = C.UIScale
-}, Main)
+local ScaleObject = New("UIScale", {Scale = C.UIScale}, Main)
 
 local MainGradient = New("UIGradient", {
     Rotation = 125,
@@ -824,11 +826,13 @@ local Minimize = Button(Top, "-", "Button")
 Minimize.Position = UDim2.new(1, -84, 0, 12)
 Minimize.Size = UDim2.fromOffset(32, 32)
 Minimize.ZIndex = 4
+FixedButtons[Minimize] = true
 
 local Close = Button(Top, "X", "Danger")
 Close.Position = UDim2.new(1, -43, 0, 12)
 Close.Size = UDim2.fromOffset(32, 32)
 Close.ZIndex = 4
+FixedButtons[Close] = true
 
 Panel("Frame", {
     Position = UDim2.new(0, 0, 1, -3),
@@ -1061,6 +1065,7 @@ local function CreateTab(name)
     local button = Button(TabBar, name, "Button")
     button.Size = UDim2.new(1, 0, 0, 32)
     button.TextSize = math.max(9, C.TextSize - 1)
+    FixedButtons[button] = true
 
     local root = New("Frame", {
         Size = UDim2.new(1, 0, 1, 0),
@@ -1111,6 +1116,7 @@ local function CreateTab(name)
     local function CreateSub(subName)
         local subButton = Button(subbar, subName, "Button")
         subButton.Size = UDim2.fromOffset(116, 30)
+        FixedButtons[subButton] = true
 
         local page = New("ScrollingFrame", {
             Size = UDim2.new(1, 0, 1, 0),
@@ -1227,6 +1233,7 @@ local NetworkPage = StealthTab("Red")
 
 local ConfigPage = ConfigTab("Guardar y cargar")
 local ExportPage = ConfigTab("Exportar")
+local DiagPage = ConfigTab("Diagnostico")
 
 local MenuKey = Enum.KeyCode.RightControl
 local PanicKey
@@ -1292,6 +1299,11 @@ local function Feature(parent, name, key, mode)
     local modeButton = Button(row, "", "Accent")
     modeButton.Position = UDim2.fromOffset(220, 35)
     modeButton.Size = UDim2.new(1, -230, 0, 25)
+
+    FixedButtons[toggle] = true
+    FixedButtons[bind] = true
+    FixedButtons[clear] = true
+    FixedButtons[modeButton] = true
 
     Features[name] = {
         Toggle = toggle,
@@ -1389,10 +1401,7 @@ local function Number(parent, key, text, minimum, maximum, step)
 
     Corner(track, 5)
 
-    local fill = Panel("Frame", {
-        BorderSizePixel = 0
-    }, track, "Accent")
-
+    local fill = Panel("Frame", {BorderSizePixel = 0}, track, "Accent")
     Corner(fill, 5)
 
     local knob = Panel("Frame", {
@@ -1598,147 +1607,6 @@ local function AdapterCall(names, ...)
     return false, "No hay adaptador configurado para esta accion."
 end
 
-local BlockSpinNet
-
-pcall(function()
-    BlockSpinNet = require(
-        ReplicatedStorage
-            :WaitForChild("Modules")
-            :WaitForChild("Core")
-            :WaitForChild("Net")
-    )
-end)
-
-if type(BlockSpinNet) == "table"
-    and type(BlockSpinNet.send) == "function" then
-
-    Adapter.ReviveSelf = function(player)
-        if player ~= LP then
-            return false, "Este adaptador solo reaparece al jugador local."
-        end
-
-        BlockSpinNet.send("request_respawn")
-        return true
-    end
-end
-
-local function FindPlayer(query)
-    query = tostring(query or ""):lower()
-    query = query:gsub("^%s+", ""):gsub("%s+$", "")
-
-    if query == "" then
-        return nil
-    end
-
-    local partial
-
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LP then
-            local name = player.Name:lower()
-            local display = player.DisplayName:lower()
-
-            if name == query or display == query then
-                return player
-            end
-
-            if not partial and (
-                name:find(query, 1, true) or display:find(query, 1, true)
-            ) then
-                partial = player
-            end
-        end
-    end
-
-    return partial
-end
-
-local function Parts(character)
-    return
-        character and character:FindFirstChild("HumanoidRootPart"),
-        character and character:FindFirstChildOfClass("Humanoid")
-end
-
-local function MoveRoot(root, cframe)
-    if not root then
-        return
-    end
-
-    root.CFrame = cframe
-    root.AssemblyLinearVelocity = Vector3.zero
-    root.AssemblyAngularVelocity = Vector3.zero
-end
-
-local function WaitTime(base, minimum)
-    base = math.max(base, minimum or 0.01)
-
-    local multiplier = 1
-
-    if C.LegitMode then
-        multiplier += (math.random() * 2 - 1) * C.HumanJitter
-    end
-
-    if C.Stealth and C.RandomizeAll then
-        multiplier += (math.random() * 2 - 1) * 0.18
-    end
-
-    if C.Stealth and C.FpsSync then
-        local fps = workspace:GetRealPhysicsFPS()
-
-        if fps and fps > 1 then
-            multiplier *= math.clamp(60 / fps, 0.5, 3)
-        end
-    end
-
-    return base * multiplier
-end
-
-local function ActionPause()
-    if C.Stealth and C.ActionDelay > 0 then
-        task.wait(C.ActionDelay)
-    end
-end
-
-local function SafeTeleport(root, target)
-    if not root then
-        return
-    end
-
-    if not C.Stealth or not C.TeleportSteps then
-        MoveRoot(root, target)
-        return
-    end
-
-    task.spawn(function()
-        local current = root.CFrame.Position
-        local goal = target.Position
-        local delta = goal - current
-        local distance = delta.Magnitude
-
-        if distance < 1 then
-            MoveRoot(root, target)
-            return
-        end
-
-        local step = math.max(5, C.TeleportStepSize)
-        local count = math.ceil(distance / step)
-        local rotation = target - target.Position
-
-        for index = 1, count do
-            if not Alive or not root.Parent then
-                return
-            end
-
-            local position = current + delta.Unit * math.min(step * index, distance)
-
-            root.CFrame = CFrame.new(position) * rotation
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-
-            task.wait(math.max(0.01, C.TeleportStepWait))
-        end
-    end)
-end
-
 local function CleanName(name)
     name = tostring(name or "")
     name = name:gsub("^%s+", ""):gsub("%s+$", "")
@@ -1758,6 +1626,453 @@ local function DeepCopy(value)
 
     return result
 end
+
+-- ===== PUENTE BLOCKSPIN =====
+local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+local SendRemote = RemotesFolder and RemotesFolder:FindFirstChild("Send")
+local GetRemote = RemotesFolder and RemotesFolder:FindFirstChild("Get")
+
+local NetModule, DataModule, ItemUtilsModule, CrateUIModule
+
+pcall(function()
+    NetModule = require(ReplicatedStorage.Modules.Core.Net)
+end)
+
+pcall(function()
+    DataModule = require(ReplicatedStorage.Modules.Core.Data)
+end)
+
+pcall(function()
+    ItemUtilsModule = require(
+        ReplicatedStorage.Modules.Game.Inventory.ItemUtils
+    )
+end)
+
+pcall(function()
+    CrateUIModule = require(
+        ReplicatedStorage.Modules.Game.CrateSystem.CrateUI
+    )
+end)
+
+local BridgeLog = {}
+
+local function BridgeWrite(text)
+    text = tostring(text)
+    print("[UC4] " .. text)
+
+    table.insert(BridgeLog, text)
+
+    while #BridgeLog > 80 do
+        table.remove(BridgeLog, 1)
+    end
+
+    if BridgeLogLabel then
+        BridgeLogLabel.Text = table.concat(BridgeLog, "\n")
+    end
+end
+
+local function NetGet(name, ...)
+    if GetRemote then
+        local ok, a, b = pcall(function()
+            return GetRemote:InvokeServer(name, ...)
+        end)
+
+        return ok, a, b
+    end
+
+    if NetModule and type(NetModule.get) == "function" then
+        local ok, a, b = pcall(NetModule.get, name, ...)
+
+        return ok, a, b
+    end
+
+    return false
+end
+
+local function NetSend(name, ...)
+    if SendRemote then
+        return pcall(function()
+            SendRemote:FireServer(name, ...)
+        end)
+    end
+
+    if NetModule and type(NetModule.send) == "function" then
+        return pcall(NetModule.send, name, ...)
+    end
+
+    return false
+end
+
+local function ProbeGet(candidates, ...)
+    for _, name in ipairs(candidates) do
+        local ok, result, extra = NetGet(name, ...)
+
+        if ok and result then
+            BridgeWrite("OK get: " .. name .. " -> " .. tostring(result))
+            return name, result, extra
+        end
+    end
+
+    return nil
+end
+
+local function ProbeSend(candidates, ...)
+    for _, name in ipairs(candidates) do
+        local ok = NetSend(name, ...)
+
+        if ok then
+            BridgeWrite("Enviado: " .. name)
+            return name
+        end
+    end
+
+    return nil
+end
+
+local MoneyGetNames = {
+    "set_cash", "give_cash", "add_cash", "set_money",
+    "give_money", "add_money", "set_player_cash", "cash_set",
+    "admin_set_cash", "set_balance"
+}
+
+local MoneySendNames = {
+    "set_cash", "give_cash", "add_cash", "set_money",
+    "give_money", "admin_give_cash", "cash_give"
+}
+
+local WeaponGetNames = {
+    "give_item", "spawn_item", "give_gun", "spawn_gun",
+    "give_weapon", "add_item", "buy_item", "grant_item"
+}
+
+local WeaponSendNames = {
+    "give_item", "spawn_item", "give_gun", "spawn_gun",
+    "give_weapon", "add_item"
+}
+
+local CrateGetNames = {
+    "open_crate", "crate_open", "buy_crate", "purchase_crate",
+    "open_case", "spin_crate"
+}
+
+local CrateSendNames = {
+    "open_crate", "crate_open", "buy_crate", "spin_crate"
+}
+
+local function GetItemsFolder()
+    return ReplicatedStorage:FindFirstChild("Items")
+end
+
+local function ItemFolder(kind)
+    local items = GetItemsFolder()
+    return items and items:FindFirstChild(kind)
+end
+
+local function ListItemNames(kind)
+    local folder = ItemFolder(kind)
+    local list = {}
+
+    if not folder then
+        return list
+    end
+
+    for _, object in ipairs(folder:GetChildren()) do
+        if object:IsA("Model") or object:IsA("Tool") then
+            table.insert(list, object.Name)
+        end
+    end
+
+    table.sort(list)
+    return list
+end
+
+local function LocalCash(amount)
+    amount = math.floor(tonumber(amount) or 0)
+    local changed = false
+
+    if DataModule and type(DataModule) == "table" then
+        pcall(function()
+            if DataModule.cash ~= nil then
+                DataModule.cash = amount
+                changed = true
+            end
+        end)
+    end
+
+    local stats = LP:FindFirstChild("leaderstats")
+
+    if stats then
+        for _, stat in ipairs(stats:GetChildren()) do
+            if stat:IsA("IntValue") or stat:IsA("NumberValue") then
+                local name = stat.Name:lower()
+
+                if name:find("cash", 1, true) or name:find("money", 1, true)
+                    or name:find("coin", 1, true) then
+                    pcall(function()
+                        stat.Value = amount
+                    end)
+                    changed = true
+                end
+            end
+        end
+    end
+
+    return changed
+end
+
+local function GiveMoney(amount)
+    amount = math.floor(tonumber(amount) or 0)
+
+    if amount <= 0 then
+        return false, "Cantidad invalida."
+    end
+
+    local name = ProbeGet(MoneyGetNames, amount)
+
+    if name then
+        return true, "Dinero pedido con '" .. name .. "'."
+    end
+
+    name = ProbeSend(MoneySendNames, amount)
+
+    if name then
+        return true, "Dinero enviado con '" .. name .. "'."
+    end
+
+    if LocalCash(amount) then
+        return true, "Sin remote valido: cambiado solo en local."
+    end
+
+    return false, "Ningun nombre de remote funciono."
+end
+
+local function CloneWeapon(name)
+    local folder = ItemFolder("gun")
+    local model = folder and folder:FindFirstChild(name)
+
+    if not model then
+        return false, "No existe el arma en Items.gun."
+    end
+
+    local backpack = LP:FindFirstChild("Backpack")
+
+    if not backpack then
+        return false, "No hay Backpack."
+    end
+
+    local copy = model:Clone()
+    copy.Name = name
+    copy.Parent = backpack
+
+    if copy:IsA("Model") then
+        for _, object in ipairs(copy:GetDescendants()) do
+            if object:IsA("BasePart") then
+                object.Anchored = false
+                object.CanCollide = false
+            end
+        end
+    end
+
+    return true, "Clon local de " .. name .. " en el Backpack."
+end
+
+local function EquipWeapon(name)
+    local character = LP.Character
+    local _, humanoid = character and character:FindFirstChild("HumanoidRootPart"),
+        character and character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid then
+        return false, "Sin personaje."
+    end
+
+    local backpack = LP:FindFirstChild("Backpack")
+    local tool = backpack and backpack:FindFirstChild(name, true)
+
+    if not tool then
+        for _, object in ipairs(character:GetChildren()) do
+            if object:IsA("Tool") and object.Name:lower():find(
+                name:lower(), 1, true
+            ) then
+                tool = object
+                break
+            end
+        end
+    end
+
+    if not tool or not tool:IsA("Tool") then
+        return false, "No hay herramienta con ese nombre."
+    end
+
+    pcall(function()
+        humanoid:EquipTool(tool)
+    end)
+
+    return true, "Equipado."
+end
+
+local function GiveWeapon(name)
+    local netName = ProbeGet(WeaponGetNames, name)
+
+    if netName then
+        return true, "Arma pedida con '" .. netName .. "'."
+    end
+
+    netName = ProbeSend(WeaponSendNames, name)
+
+    if netName then
+        return true, "Arma enviada con '" .. netName .. "'."
+    end
+
+    return CloneWeapon(name)
+end
+
+local function FindCrates()
+    local list = {}
+
+    for _, object in ipairs(workspace:GetDescendants()) do
+        if object:GetAttribute("CrateSettings") ~= nil then
+            table.insert(list, object)
+        end
+    end
+
+    return list
+end
+
+local function CratePrice(crate)
+    local options = crate:FindFirstChild("CrateOptions")
+    local best = 0
+    local optionName
+
+    if options then
+        for _, option in ipairs(options:GetChildren()) do
+            local price = option:GetAttribute("Price")
+
+            if type(price) == "number" and price > best then
+                best = price
+                optionName = option.Name
+            end
+        end
+    end
+
+    return best, optionName
+end
+
+local function BestCrate()
+    local best, bestPrice, bestOption
+
+    for _, crate in ipairs(FindCrates()) do
+        local price, option = CratePrice(crate)
+
+        if price > (bestPrice or 0) then
+            best = crate
+            bestPrice = price
+            bestOption = option
+        end
+    end
+
+    return best, bestOption
+end
+
+local function OpenCrate(crateName)
+    local crate, option
+
+    if crateName and crateName ~= "" then
+        for _, entry in ipairs(FindCrates()) do
+            if entry.Name:lower():find(crateName:lower(), 1, true)
+                or tostring(entry:GetAttribute("DisplayName")):lower():find(
+                    crateName:lower(), 1, true
+                ) then
+                crate = entry
+                break
+            end
+        end
+    end
+
+    if not crate then
+        crate, option = BestCrate()
+    end
+
+    if not crate then
+        return false, "No se encontro ninguna caja cerca."
+    end
+
+    if not option then
+        local _
+        _, option = CratePrice(crate)
+    end
+
+    local display = crate:GetAttribute("DisplayName") or crate.Name
+
+    local netName = ProbeGet(
+        CrateGetNames,
+        tostring(display),
+        tostring(option or "")
+    )
+
+    if netName then
+        return true, "Caja pedida con '" .. netName .. "'."
+    end
+
+    netName = ProbeSend(
+        CrateSendNames,
+        tostring(display),
+        tostring(option or "")
+    )
+
+    if netName then
+        return true, "Caja enviada con '" .. netName .. "'."
+    end
+
+    if CrateUIModule and type(CrateUIModule.open) == "function" then
+        local options = crate:FindFirstChild("CrateOptions")
+        local ok = pcall(function()
+            CrateUIModule.open(
+                tostring(display),
+                crate:GetAttribute("NoAllCategory"),
+                options,
+                false
+            )
+        end)
+
+        if ok then
+            return true, "Interfaz de caja abierta. Elige ahi la opcion."
+        end
+    end
+
+    return false, "No se pudo abrir la caja."
+end
+
+local function DumpDiagnostics()
+    BridgeWrite("=== DIAGNOSTICO ===")
+    BridgeWrite("Get remote: " .. tostring(GetRemote ~= nil))
+    BridgeWrite("Send remote: " .. tostring(SendRemote ~= nil))
+    BridgeWrite("Net module: " .. tostring(NetModule ~= nil))
+    BridgeWrite("Data module: " .. tostring(DataModule ~= nil))
+    BridgeWrite("ItemUtils: " .. tostring(ItemUtilsModule ~= nil))
+    BridgeWrite("Armas: " .. #ListItemNames("gun"))
+    BridgeWrite("Cajas: " .. #FindCrates())
+
+    if type(ItemUtilsModule) == "table" then
+        local keys = {}
+
+        for key in pairs(ItemUtilsModule) do
+            table.insert(keys, tostring(key))
+        end
+
+        table.sort(keys)
+        BridgeWrite("ItemUtils: " .. table.concat(keys, ", "))
+    end
+
+    for _, candidate in ipairs(MoneyGetNames) do
+        local ok, result = NetGet(candidate, 1)
+
+        BridgeWrite(
+            "get " .. candidate .. " -> ok=" .. tostring(ok)
+            .. " res=" .. tostring(result)
+        )
+    end
+end
+-- ===== FIN PUENTE =====
 
 -- MOVIMIENTO
 Feature(MovePage, "Fly", "F", "Toggle")
@@ -1880,12 +2195,6 @@ local CopyPlaceId = Button(PlayersExtraPage, "Copiar PlaceId", "Button")
 local Rejoin = Button(PlayersExtraPage, "Reunirse al servidor", "Accent")
 local ServerHop = Button(PlayersExtraPage, "Saltar a otro servidor", "Warn")
 
-Label(
-    PlayersExtraPage,
-    "Cada jugador de la lista tiene sus botones. Curar, matar y revivir tienen respaldo local si el juego no responde.",
-    45
-)
-
 -- COMBATE
 Feature(AimPage, "Aimbot", "V", "Hold")
 Feature(AimPage, "Auto Fire", nil, "Toggle")
@@ -1915,12 +2224,6 @@ Bool(TriggerPage, "TriggerTeam", "Ignorar companeros")
 Bool(TriggerPage, "TriggerRequireMouse", "Exigir pulsacion")
 Choice(TriggerPage, "FireMode", "Metodo de disparo", {"Real", "Tool", "Adaptador"})
 
-Label(
-    TriggerPage,
-    "Real simula el clic del cliente (el mas compatible). Tool usa Activate. Adaptador usa tus funciones.",
-    42
-)
-
 Feature(SilentPage, "Silent", "C", "Toggle")
 Feature(SilentPage, "Magic Bullets", "B", "Toggle")
 Number(SilentPage, "SilentFOV", "FOV Silent", 10, 1000)
@@ -1931,21 +2234,29 @@ Choice(SilentPage, "SilentMode", "Activacion", {"Siempre", "Boton", "Auto"})
 Bool(SilentPage, "SilentTeam", "Ignorar companeros")
 Bool(SilentPage, "SilentHooks", "Enganchar rayos del juego")
 
-Label(
-    SilentPage,
-    "Siempre no necesita pulsar nada. Boton solo al disparar. Auto apunta al enemigo mas cercano del FOV sin tocar el raton.",
-    48
-)
-
 Feature(WeaponPage, "No Recoil", nil, "Toggle")
 Feature(WeaponPage, "No Bullet Drop", nil, "Toggle")
 TextControl(WeaponPage, "WeaponName", "Nombre del arma", "Exacto o parcial")
 Bool(WeaponPage, "KeepWeapons", "Reponer armas al reaparecer")
 
-local GiveAdapterWeapon = Button(WeaponPage, "Dar arma mediante adaptador", "Accent")
-local CloneWeapon = Button(WeaponPage, "Copiar arma al Backpack", "Warn")
+local GiveAdapterWeapon = Button(WeaponPage, "Dar arma real al servidor", "Accent")
+local CloneWeaponBtn = Button(WeaponPage, "Clonar arma al Backpack", "Warn")
+local EquipWeaponBtn = Button(WeaponPage, "Equipar arma clonada", "Good")
 local RefreshWeapons = Button(WeaponPage, "Actualizar armas", "Button")
 local WeaponStatus = Label(WeaponPage, "Buscando armas...", 24)
+
+local WeaponSearchBox = Panel("TextBox", {
+    Size = UDim2.new(1, -4, 0, 26),
+    Text = "",
+    PlaceholderText = "Filtrar armas...",
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    BorderSizePixel = 0,
+    ClearTextOnFocus = false
+}, WeaponPage, "Input")
+
+Paint(WeaponSearchBox, "TextColor3", "Text")
+Corner(WeaponSearchBox)
 
 local WeaponList = New("ScrollingFrame", {
     Size = UDim2.new(1, -4, 0, 250),
@@ -2068,15 +2379,10 @@ local SpawnObject = Button(SpawnPage, "Crear objeto local", "Accent")
 local DeleteObject = Button(SpawnPage, "Borrar ultimo objeto", "Warn")
 local ClearObjects = Button(SpawnPage, "Borrar todos", "Danger")
 
-TextControl(SpawnPage, "VehicleName", "Vehiculo para adaptador", "Nombre")
-local SpawnVehicle = Button(SpawnPage, "Spawn vehiculo mediante adaptador", "Accent")
-
 Feature(TeleportPage, "Click TP", nil, "Toggle")
 local SaveWaypoint = Button(TeleportPage, "Guardar posicion", "Good")
 local UseWaypoint = Button(TeleportPage, "Ir a posicion guardada", "Accent")
 local ClearWaypoint = Button(TeleportPage, "Borrar posicion", "Danger")
-
-Label(TeleportPage, "Click TP: manten Ctrl y pulsa el boton izquierdo.", 30)
 
 local SaveSlot1 = Button(TeleportPage, "Guardar slot 1", "Button")
 local SaveSlot2 = Button(TeleportPage, "Guardar slot 2", "Button")
@@ -2088,8 +2394,6 @@ local GoSlot3 = Button(TeleportPage, "Ir a slot 3", "Button")
 local AnchorAll = Button(ToolsPage, "Anclar todo el mapa", "Accent")
 local UnanchorAll = Button(ToolsPage, "Desanclar todo el mapa", "Warn")
 local DeleteMap = Button(ToolsPage, "Borrar decoracion del mapa", "Danger")
-local KillBricks = Button(ToolsPage, "Activar kill bricks", "Accent")
-local RemoveKillBricks = Button(ToolsPage, "Quitar kill bricks", "Warn")
 local InvisibleWalls = Button(ToolsPage, "Pared invisible delante", "Accent")
 local LightSpot = Button(ToolsPage, "Luz en el punto de mira", "Good")
 local ClearLights = Button(ToolsPage, "Borrar luces", "Danger")
@@ -2100,17 +2404,21 @@ Feature(PhysicsPage, "Salto personalizado", nil, "Toggle")
 Number(PhysicsPage, "JumpPower", "Potencia de salto", 10, 500, 1)
 Bool(PhysicsPage, "UseJumpHeight", "Usar altura en vez de potencia")
 
-TextControl(MoneyPage, "MoneyStat", "Leaderstat", "Cash, Money...")
+-- DINERO
+TextControl(MoneyPage, "MoneyStat", "Leaderstat (opcional)", "Cash, Money...")
 Number(MoneyPage, "MoneyAmount", "Cantidad", 0, 1000000000)
 
-local LocalMoney = Button(MoneyPage, "Cambiar dinero visual local", "Warn")
-local ServerMoney = Button(MoneyPage, "Dar dinero mediante adaptador", "Accent")
+local ServerMoney = Button(MoneyPage, "Dar dinero (remote real)", "Accent")
+local LocalMoney = Button(MoneyPage, "Cambiar dinero solo en pantalla", "Warn")
+local ProbeMoney = Button(MoneyPage, "Probar todos los remotes de dinero", "Button")
+local MoneyLog = Label(MoneyPage, "Sin pruebas todavia.", 60)
 
-TextControl(CratePage, "CrateName", "Nombre de caja", "Caja")
-local OpenCrate = Button(CratePage, "Abrir mediante adaptador", "Accent")
+-- CAJAS
+TextControl(CratePage, "CrateName", "Nombre de caja (vacio = la mejor)", "Caja")
 local OpenBestCrate = Button(CratePage, "Abrir la mejor caja disponible", "Good")
-local ListCrates = Button(CratePage, "Listar cajas del juego", "Button")
-local CrateList = Label(CratePage, "Sin cajas detectadas.", 90)
+local OpenCrateBtn = Button(CratePage, "Abrir la caja escrita", "Accent")
+local ListCrates = Button(CratePage, "Listar cajas del mapa", "Button")
+local CrateList = Label(CratePage, "Sin cajas detectadas.", 110)
 
 Feature(AutoPage, "Auto Collect", nil, "Toggle")
 Feature(AutoPage, "Auto Sell", nil, "Toggle")
@@ -2126,13 +2434,6 @@ local ThemeButton = Button(ThemePage, "", "Accent")
 local AccentButton = Button(ThemePage, "", "Accent")
 
 Bool(ThemePage, "UIGradient", "Gradientes")
-
-Label(
-    ThemePage,
-    "Los temas cambian colores, decoracion, redondeado y grosor de bordes.",
-    35
-)
-
 Bool(ThemePage, "Decorations", "Activar decoracion")
 Bool(ThemePage, "DecorationAnimation", "Animar decoracion")
 
@@ -2163,7 +2464,7 @@ Choice(CustomizePage, "FontName", "Fuente", {
     "Gotham", "GothamBold", "GothamBlack", "Code", "SciFi",
     "Arcade", "Fantasy", "Antique", "Cartoon", "Highway"
 })
-Number(CustomizePage, "TabWidth", "Ancho de la barra de pestanas", 100, 220)
+Number(CustomizePage, "TabWidth", "Ancho de la barra", 100, 220)
 Number(CustomizePage, "CornerOverride", "Radio de esquinas (0 = tema)", 0, 40)
 Number(CustomizePage, "StrokeOverride", "Grosor de borde (0 = tema)", 0, 8)
 Number(CustomizePage, "GlowStrength", "Brillo del borde", 0, 1)
@@ -2171,7 +2472,6 @@ Bool(CustomizePage, "RainbowUI", "Interfaz arcoiris")
 Number(CustomizePage, "GradientSpeed", "Velocidad del gradiente", 0, 3)
 Bool(CustomizePage, "Blur", "Desenfoque de fondo")
 Number(CustomizePage, "BlurSize", "Intensidad del desenfoque", 1, 40)
-Bool(CustomizePage, "Compact", "Modo compacto")
 
 TextControl(CustomizePage, "BackgroundImage", "ID imagen de fondo", "ID de imagen de Roblox")
 TextControl(CustomizePage, "HeaderImage", "ID imagen de cabecera", "ID de imagen de Roblox")
@@ -2272,6 +2572,23 @@ New("UIListLayout", {
     SortOrder = Enum.SortOrder.Name
 }, SearchList)
 
+-- DIAGNOSTICO
+local DiagButton = Button(DiagPage, "Ejecutar diagnostico", "Accent")
+local ClearDiag = Button(DiagPage, "Limpiar registro", "Warn")
+
+BridgeLogLabel = New("TextLabel", {
+    Size = UDim2.new(1, -4, 0, 420),
+    BackgroundTransparency = 1,
+    Text = "Pulsa ejecutar diagnostico.",
+    TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    Font = Enum.Font.Code,
+    TextSize = 10
+}, DiagPage)
+
+Paint(BridgeLogLabel, "TextColor3", "Text")
+
 -- ESTADO
 local SpawnFolder = New("Folder", {Name = "UC4Objects_" .. ID}, workspace)
 
@@ -2283,7 +2600,7 @@ local LastAutoFire = 0
 local LastAutoReload = 0
 local LastAutoCollect = 0
 local LastAutoOpen = 0
-local LastTargetRefresh = 0
+local LastTargetRefresh = -10
 
 local RapidToken = 0
 local TriggerToken = 0
@@ -2377,6 +2694,12 @@ local function GetHumanoid()
     return humanoid
 end
 
+local function Parts(character)
+    return
+        character and character:FindFirstChild("HumanoidRootPart"),
+        character and character:FindFirstChildOfClass("Humanoid")
+end
+
 local function Firing()
     return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
         or TouchHeld
@@ -2432,6 +2755,111 @@ local function PressFire(hold)
 
     VirtualClick(hold or C.RapidHold)
     return true
+end
+
+local function MoveRoot(root, cframe)
+    if not root then
+        return
+    end
+
+    root.CFrame = cframe
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+end
+
+local function WaitTime(base, minimum)
+    base = math.max(base, minimum or 0.01)
+
+    local multiplier = 1
+
+    if C.LegitMode then
+        multiplier += (math.random() * 2 - 1) * C.HumanJitter
+    end
+
+    if C.Stealth and C.RandomizeAll then
+        multiplier += (math.random() * 2 - 1) * 0.18
+    end
+
+    if C.Stealth and C.FpsSync then
+        local fps = workspace:GetRealPhysicsFPS()
+
+        if fps and fps > 1 then
+            multiplier *= math.clamp(60 / fps, 0.5, 3)
+        end
+    end
+
+    return base * multiplier
+end
+
+local function SafeTeleport(root, target)
+    if not root then
+        return
+    end
+
+    if not C.Stealth or not C.TeleportSteps then
+        MoveRoot(root, target)
+        return
+    end
+
+    task.spawn(function()
+        local current = root.CFrame.Position
+        local goal = target.Position
+        local delta = goal - current
+        local distance = delta.Magnitude
+
+        if distance < 1 then
+            MoveRoot(root, target)
+            return
+        end
+
+        local step = math.max(5, C.TeleportStepSize)
+        local count = math.ceil(distance / step)
+        local rotation = target - target.Position
+
+        for index = 1, count do
+            if not Alive or not root.Parent then
+                return
+            end
+
+            local position = current + delta.Unit * math.min(step * index, distance)
+
+            root.CFrame = CFrame.new(position) * rotation
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+
+            task.wait(math.max(0.01, C.TeleportStepWait))
+        end
+    end)
+end
+
+local function FindPlayer(query)
+    query = tostring(query or ""):lower()
+    query = query:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if query == "" then
+        return nil
+    end
+
+    local partial
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            local name = player.Name:lower()
+            local display = player.DisplayName:lower()
+
+            if name == query or display == query then
+                return player
+            end
+
+            if not partial and (
+                name:find(query, 1, true) or display:find(query, 1, true)
+            ) then
+                partial = player
+            end
+        end
+    end
+
+    return partial
 end
 
 local function RestoreNoclip()
@@ -2692,33 +3120,15 @@ local function ApplyGod(character)
 end
 
 Connect(HealSelf.MouseButton1Click, function()
-    local ok, message = AdapterCall({"HealSelf", "Heal"}, LP)
-
-    if ok then
-        Notify("Curacion solicitada al servidor.", false)
-        return
-    end
-
     local humanoid = GetHumanoid()
 
     if humanoid and humanoid.Health > 0 then
         humanoid.Health = humanoid.MaxHealth
-        Notify("Vida local restaurada. El servidor puede revertirla.", true)
-    else
-        Notify(tostring(message), true)
+        Notify("Vida local restaurada.", false)
     end
 end)
 
 Connect(ShieldSelf.MouseButton1Click, function()
-    local ok, message = AdapterCall(
-        {"RestoreShield", "SetShield", "HealShield"}, LP
-    )
-
-    if ok then
-        Notify("Escudo solicitado al servidor.", false)
-        return
-    end
-
     local changed = 0
 
     for _, container in ipairs({LP, LP.Character}) do
@@ -2757,10 +3167,8 @@ Connect(ShieldSelf.MouseButton1Click, function()
     end
 
     Notify(
-        changed > 0
-            and "Escudo local modificado. Puede revertirse."
-            or "No se encontro escudo. " .. tostring(message),
-        true
+        changed > 0 and "Escudo local modificado." or "No se encontro escudo.",
+        changed == 0
     )
 end)
 
@@ -2822,9 +3230,7 @@ Connect(ReviveSelf.MouseButton1Click, function()
     local root = Parts(LP.Character)
     local oldPosition = root and root.CFrame
 
-    local ok, message = AdapterCall(
-        {"ReviveSelf", "RespawnSelf", "Revive"}, LP
-    )
+    local ok = AdapterCall({"ReviveSelf", "RespawnSelf", "Revive"}, LP)
 
     if ok then
         Notify("Reaparicion solicitada al servidor.", false)
@@ -2852,13 +3258,13 @@ Connect(ReviveSelf.MouseButton1Click, function()
     Notify(
         recovered
             and "Recuperacion local intentada; no garantiza revivir real."
-            or "No se pudo solicitar reaparicion. " .. tostring(message),
+            or "No se pudo solicitar reaparicion.",
         true
     )
 end)
 
-local function RefreshTargetList()
-    if os.clock() - LastTargetRefresh < 0.35 then
+local function RefreshTargetList(force)
+    if not force and os.clock() - LastTargetRefresh < 0.35 then
         return
     end
 
@@ -2891,15 +3297,17 @@ local function RefreshTargetList()
 
             Paint(name, "TextColor3", "Text")
 
-            local function Mini(text, color, callback)
+            local function Mini(text, color, x, callback)
                 local button = Button(row, text, color)
                 button.Size = UDim2.fromOffset(56, 22)
+                button.Position = UDim2.fromOffset(x, 30)
                 button.TextSize = 10
+                FixedButtons[button] = true
                 Connect(button.MouseButton1Click, callback)
                 return button
             end
 
-            local go = Mini("Ir", "Accent", function()
+            Mini("Ir", "Accent", 8, function()
                 local ownRoot = Parts(LP.Character)
                 local targetRoot = Parts(player.Character)
 
@@ -2908,9 +3316,7 @@ local function RefreshTargetList()
                 end
             end)
 
-            go.Position = UDim2.fromOffset(8, 30)
-
-            local bring = Mini("Traer", "Warn", function()
+            Mini("Traer", "Warn", 68, function()
                 local ownRoot = Parts(LP.Character)
                 local targetRoot = Parts(player.Character)
 
@@ -2919,34 +3325,23 @@ local function RefreshTargetList()
                 end
             end)
 
-            bring.Position = UDim2.fromOffset(68, 30)
-
-            local freeze = Mini("Freezar", "Accent", function()
+            Mini("Freezar", "Accent", 128, function()
                 Freeze(player)
             end)
 
-            freeze.Position = UDim2.fromOffset(128, 30)
-
-            local heal = Mini("Curar", "Good", function()
-                if not AdapterCall({"HealPlayer", "HealOther"}, player)
-                    and not LocalHeal(player) then
+            Mini("Curar", "Good", 188, function()
+                if not LocalHeal(player) then
                     Notify("No se pudo curar.", true)
                 end
             end)
 
-            heal.Position = UDim2.fromOffset(188, 30)
-
-            local kill = Mini("Matar", "Danger", function()
-                if not AdapterCall(
-                    {"KillPlayer", "KillOther", "Kill"}, player
-                ) and not LocalKill(player) then
+            Mini("Matar", "Danger", 248, function()
+                if not LocalKill(player) then
                     Notify("No se pudo matar.", true)
                 end
             end)
 
-            kill.Position = UDim2.fromOffset(248, 30)
-
-            local spectate = Mini("Ver", "Button", function()
+            Mini("Ver", "Button", 308, function()
                 local _, humanoid = Parts(player.Character)
                 local camera = workspace.CurrentCamera
 
@@ -2956,21 +3351,24 @@ local function RefreshTargetList()
                 end
             end)
 
-            spectate.Position = UDim2.fromOffset(308, 30)
-
-            local pick = Mini("Elegir", "Button", function()
+            Mini("Elegir", "Button", 368, function()
                 C.TargetPlayer = player.Name
                 RefreshControls()
                 Notify("Objetivo: " .. player.Name, false)
             end)
-
-            pick.Position = UDim2.fromOffset(368, 30)
         end
     end
 end
 
-Connect(RefreshTargets.MouseButton1Click, RefreshTargetList)
-Connect(Players.PlayerAdded, RefreshTargetList)
+Connect(RefreshTargets.MouseButton1Click, function()
+    RefreshTargetList(true)
+end)
+
+Connect(Players.PlayerAdded, function()
+    task.delay(0.5, function()
+        RefreshTargetList(true)
+    end)
+end)
 
 Connect(Players.PlayerRemoving, function(player)
     RemoveESP(player)
@@ -2987,7 +3385,9 @@ Connect(Players.PlayerRemoving, function(player)
         end
     end
 
-    task.delay(0.5, RefreshTargetList)
+    task.delay(0.5, function()
+        RefreshTargetList(true)
+    end)
 end)
 
 Connect(ReviveOther.MouseButton1Click, function()
@@ -2998,16 +3398,10 @@ Connect(ReviveOther.MouseButton1Click, function()
         return
     end
 
-    local ok, message = AdapterCall(
-        {"RevivePlayer", "ReviveOther", "Revive"}, player
+    Notify(
+        LocalRevive(player) and "Revivir intentado." or "No se pudo revivir.",
+        false
     )
-
-    if ok or LocalRevive(player) then
-        Notify("Revivir intentado para " .. player.Name .. ".", not ok)
-        return
-    end
-
-    Notify(tostring(message), true)
 end)
 
 Connect(KillOther.MouseButton1Click, function()
@@ -3018,16 +3412,7 @@ Connect(KillOther.MouseButton1Click, function()
         return
     end
 
-    local ok, message = AdapterCall(
-        {"KillPlayer", "KillOther", "Kill"}, player
-    )
-
-    if ok or LocalKill(player) then
-        Notify("Matar solicitado para " .. player.Name .. ".", not ok)
-        return
-    end
-
-    Notify(tostring(message), true)
+    Notify(LocalKill(player) and "Matar enviado." or "No se pudo matar.", false)
 end)
 
 Connect(HealOther.MouseButton1Click, function()
@@ -3038,40 +3423,10 @@ Connect(HealOther.MouseButton1Click, function()
         return
     end
 
-    local ok, message = AdapterCall({"HealPlayer", "HealOther"}, player)
-
-    if ok or LocalHeal(player) then
-        Notify("Curado " .. player.Name .. ".", not ok)
-        return
-    end
-
-    Notify(tostring(message), true)
+    Notify(LocalHeal(player) and "Curado." or "No se pudo curar.", false)
 end)
 
-local function Unfreeze(player)
-    local data = Frozen[player]
-
-    if not data then
-        return
-    end
-
-    Frozen[player] = nil
-
-    if data.Humanoid and data.Humanoid.Parent then
-        data.Humanoid.WalkSpeed = data.Speed
-        data.Humanoid.JumpPower = data.JumpPower
-        data.Humanoid.JumpHeight = data.JumpHeight
-        data.Humanoid.AutoRotate = data.Rotate
-    end
-
-    for part, anchored in pairs(data.Parts) do
-        if part and part.Parent then
-            part.Anchored = anchored
-        end
-    end
-end
-
-local function Freeze(player)
+Freeze = function(player)
     if Frozen[player] then
         Unfreeze(player)
         return
@@ -3105,6 +3460,29 @@ local function Freeze(player)
     humanoid.JumpPower = 0
     humanoid.JumpHeight = 0
     humanoid.AutoRotate = false
+end
+
+Unfreeze = function(player)
+    local data = Frozen[player]
+
+    if not data then
+        return
+    end
+
+    Frozen[player] = nil
+
+    if data.Humanoid and data.Humanoid.Parent then
+        data.Humanoid.WalkSpeed = data.Speed
+        data.Humanoid.JumpPower = data.JumpPower
+        data.Humanoid.JumpHeight = data.JumpHeight
+        data.Humanoid.AutoRotate = data.Rotate
+    end
+
+    for part, anchored in pairs(data.Parts) do
+        if part and part.Parent then
+            part.Anchored = anchored
+        end
+    end
 end
 
 Connect(GoPlayer.MouseButton1Click, function()
@@ -3162,9 +3540,7 @@ end)
 Connect(KillAll.MouseButton1Click, function()
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
-            if not AdapterCall({"KillPlayer", "KillOther", "Kill"}, player) then
-                LocalKill(player)
-            end
+            LocalKill(player)
         end
     end
 
@@ -3176,7 +3552,7 @@ Connect(CopyTargetName.MouseButton1Click, function()
 
     if player and type(setclipboard) == "function" then
         pcall(setclipboard, player.Name)
-        Notify("Nombre copiado: " .. player.Name, false)
+        Notify("Nombre copiado.", false)
     end
 end)
 
@@ -3309,8 +3685,7 @@ local function AllTools()
     for _, container in ipairs({
         LP:FindFirstChild("Backpack"),
         LP.Character,
-        StarterPack,
-        ReplicatedStorage
+        StarterPack
     }) do
         if container then
             for _, object in ipairs(container:GetDescendants()) do
@@ -3327,37 +3702,6 @@ local function AllTools()
     end)
 
     return result
-end
-
-local function FindTool(name)
-    name = tostring(name or ""):lower()
-
-    if name == "" then
-        return nil
-    end
-
-    for _, tool in ipairs(AllTools()) do
-        local toolName = tool.Name:lower()
-
-        if toolName == name or toolName:find(name, 1, true) then
-            return tool
-        end
-    end
-end
-
-local function PrepareTool(tool)
-    tool.Enabled = true
-    tool.ManualActivationOnly = false
-    tool.CanBeDropped = false
-    tool:SetAttribute("UC4Clone", true)
-
-    for _, object in ipairs(tool:GetDescendants()) do
-        if object:IsA("LocalScript") then
-            object.Disabled = false
-        end
-    end
-
-    return tool
 end
 
 local function RememberWeapon(name, copy)
@@ -3397,7 +3741,7 @@ local function NameHas(name, list)
     return false
 end
 
-local function WantsPatch(name, value)
+local function WantsPatch(name)
     if States["No Recoil"] and NameHas(name, {
         "recoil", "kick", "camerakick", "viewkick", "shake"
     }) then
@@ -3417,18 +3761,12 @@ local function WantsPatch(name, value)
         return true
     end
 
-    if States["Instant Reload"] and NameHas(name, {
-        "reload", "rechamber"
-    }) then
+    if States["Instant Reload"] and NameHas(name, {"reload", "rechamber"}) then
         return true
     end
 
     if States["Fast Equip"] and NameHas(name, {"equip", "drawtime"}) then
         return true
-    end
-
-    if value ~= nil and type(value) == "number" then
-        return false
     end
 
     return false
@@ -3437,7 +3775,7 @@ end
 local function PatchWeapon(tool)
     for _, object in ipairs(tool:GetDescendants()) do
         if object:IsA("NumberValue") or object:IsA("IntValue") then
-            if WantsPatch(object.Name:lower(), object.Value) then
+            if WantsPatch(object.Name:lower()) then
                 if WeaponPatches[object] == nil then
                     WeaponPatches[object] = object.Value
                 end
@@ -3448,26 +3786,18 @@ local function PatchWeapon(tool)
     end
 
     for attribute, value in pairs(tool:GetAttributes()) do
-        if type(value) == "number" then
-            if WantsPatch(attribute:lower(), value) then
-                local key = tool:GetFullName() .. "|" .. attribute
-
-                if WeaponPatches[key] == nil then
-                    WeaponPatches[key] = value
-                    tool:SetAttribute("UC4Saved_" .. attribute, value)
-                end
-
-                tool:SetAttribute(attribute, 0)
+        if type(value) == "number" and WantsPatch(attribute:lower()) then
+            if WeaponPatches[tool:GetFullName() .. "|" .. attribute] == nil then
+                WeaponPatches[tool:GetFullName() .. "|" .. attribute] = value
             end
+
+            tool:SetAttribute(attribute, 0)
         end
     end
 end
 
 local function PatchAllWeapons()
-    for _, container in ipairs({
-        LP:FindFirstChild("Backpack"),
-        LP.Character
-    }) do
+    for _, container in ipairs({LP:FindFirstChild("Backpack"), LP.Character}) do
         if container then
             for _, object in ipairs(container:GetChildren()) do
                 if object:IsA("Tool") then
@@ -3478,89 +3808,103 @@ local function PatchAllWeapons()
     end
 end
 
-local function GiveTool(tool, useAdapter)
-    if not tool then
-        Notify("Arma no encontrada.", true)
-        return
-    end
-
-    local name = tool.Name
-
-    if useAdapter then
-        local ok = AdapterCall({"GiveWeapon"}, name)
-
-        if ok then
-            RememberWeapon(name, nil)
-            Notify("Arma real solicitada al servidor.", false)
-            return
-        end
-    end
-
-    local backpack = LP:FindFirstChild("Backpack")
-        or LP:WaitForChild("Backpack", 5)
-
-    if not backpack then
-        return
-    end
-
-    local ok, err = pcall(function()
-        local stored = tool:Clone()
-        stored.Parent = nil
-
-        RememberWeapon(name, stored)
-
-        local copy = PrepareTool(stored:Clone())
-        copy.Parent = backpack
-        PatchWeapon(copy)
-    end)
-
-    Notify(
-        ok
-            and "Arma copiada localmente. Puede no existir en el inventario del servidor."
-            or tostring(err),
-        true
-    )
-end
-
 local function RefreshWeaponList()
     for _, child in ipairs(WeaponList:GetChildren()) do
-        if child:IsA("TextButton") then
+        if child:IsA("Frame") then
             child:Destroy()
         end
     end
 
-    local query = C.WeaponName:lower()
+    local query = C.WeaponSearch:lower()
+    local names = ListItemNames("gun")
     local count = 0
 
-    for _, tool in ipairs(AllTools()) do
-        if query == "" or tool.Name:lower():find(query, 1, true) then
+    if #names == 0 then
+        WeaponStatus.Text = "No hay Items.gun en ReplicatedStorage."
+        return
+    end
+
+    for _, name in ipairs(names) do
+        if query == "" or name:lower():find(query, 1, true) then
             count += 1
-            local source = tool
 
-            local button = Button(WeaponList, source.Name, "Button")
-            button.Size = UDim2.new(1, -12, 0, 31)
+            local row = Panel("Frame", {
+                Size = UDim2.new(1, -12, 0, 56),
+                BorderSizePixel = 0
+            }, WeaponList, "Panel2")
 
-            Connect(button.MouseButton1Click, function()
-                GiveTool(source, true)
+            Corner(row)
+
+            local label = New("TextLabel", {
+                Position = UDim2.fromOffset(8, 3),
+                Size = UDim2.new(1, -16, 0, 18),
+                BackgroundTransparency = 1,
+                Text = name,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Font = Enum.Font.GothamBold,
+                TextSize = 11
+            }, row)
+
+            Paint(label, "TextColor3", "Text")
+
+            local function Mini(text, color, x, callback)
+                local button = Button(row, text, color)
+                button.Size = UDim2.fromOffset(60, 22)
+                button.Position = UDim2.fromOffset(x, 26)
+                button.TextSize = 10
+                FixedButtons[button] = true
+                Connect(button.MouseButton1Click, callback)
+            end
+
+            Mini("Real", "Accent", 8, function()
+                local ok, message = GiveWeapon(name)
+                Notify(message, not ok)
+            end)
+
+            Mini("Clonar", "Warn", 72, function()
+                local ok, message = CloneWeapon(name)
+                Notify(message, not ok)
+            end)
+
+            Mini("Equipar", "Good", 136, function()
+                local ok, message = EquipWeapon(name)
+                Notify(message, not ok)
+            end)
+
+            Mini("Elegir", "Button", 200, function()
+                C.WeaponName = name
+                RefreshControls()
+                Notify("Arma elegida: " .. name, false)
             end)
         end
     end
 
-    WeaponStatus.Text = count .. " armas accesibles."
+    WeaponStatus.Text = count .. " armas disponibles en el juego."
 end
 
-Connect(GiveAdapterWeapon.MouseButton1Click, function()
-    local ok, message = AdapterCall({"GiveWeapon"}, C.WeaponName)
-
-    if ok then
-        RememberWeapon(C.WeaponName, nil)
-    end
-
-    Notify(ok and "Arma solicitada." or tostring(message), not ok)
+Connect(WeaponSearchBox:GetPropertyChangedSignal("Text"), function()
+    C.WeaponSearch = WeaponSearchBox.Text
+    RefreshWeaponList()
 end)
 
-Connect(CloneWeapon.MouseButton1Click, function()
-    GiveTool(FindTool(C.WeaponName), false)
+Connect(GiveAdapterWeapon.MouseButton1Click, function()
+    if C.WeaponName == "" then
+        Notify("Elige un arma de la lista.", true)
+        return
+    end
+
+    local ok, message = GiveWeapon(C.WeaponName)
+    Notify(message, not ok)
+end)
+
+Connect(CloneWeaponBtn.MouseButton1Click, function()
+    local ok, message = CloneWeapon(C.WeaponName)
+    Notify(message, not ok)
+end)
+
+Connect(EquipWeaponBtn.MouseButton1Click, function()
+    local ok, message = EquipWeapon(C.WeaponName)
+    Notify(message, not ok)
 end)
 
 Connect(RefreshWeapons.MouseButton1Click, RefreshWeaponList)
@@ -3580,7 +3924,6 @@ local function RestoreWeapons(character)
     end
 
     local backpack = LP:FindFirstChild("Backpack")
-        or LP:WaitForChild("Backpack", 5)
 
     if not backpack then
         return
@@ -3592,10 +3935,8 @@ local function RestoreWeapons(character)
 
             if entry.Copy then
                 pcall(function()
-                    PrepareTool(entry.Copy:Clone()).Parent = backpack
+                    entry.Copy:Clone().Parent = backpack
                 end)
-            else
-                AdapterCall({"GiveWeapon"}, entry.Name)
             end
         end
     end
@@ -3639,7 +3980,8 @@ local function AimPosition(character, humanoid, part, prediction, resolver)
         return nil
     end
 
-    return position + root.AssemblyLinearVelocity * ((prediction or 0) + (resolver or 0))
+    return position + root.AssemblyLinearVelocity
+        * ((prediction or 0) + (resolver or 0))
 end
 
 local function VisiblePosition(character, position)
@@ -3806,28 +4148,12 @@ local function EnemyUnderCrosshair()
         and humanoid.Health > 0
 end
 
-local function SilentActive()
+local Provider = function()
     if not Alive or States.Freecam then
-        return false
+        return nil
     end
 
     if not States.Silent and not States["Magic Bullets"] then
-        return false
-    end
-
-    if C.SilentMode == "Siempre" then
-        return true
-    end
-
-    if C.SilentMode == "Auto" then
-        return true
-    end
-
-    return Firing()
-end
-
-local Provider = function()
-    if not SilentActive() then
         return nil
     end
 
@@ -3851,7 +4177,7 @@ end
 ENV.UC4Provider = Provider
 
 if type(hookmetamethod) == "function" and not ENV.UC4HooksInstalled then
-    local function HookIndex()
+    pcall(function()
         local oldIndex
 
         oldIndex = hookmetamethod(game, "__index", function(self, key)
@@ -3872,8 +4198,7 @@ if type(hookmetamethod) == "function" and not ENV.UC4HooksInstalled then
                         local origin = workspace.CurrentCamera.CFrame.Position
 
                         return Ray.new(
-                            origin,
-                            (target.Position - origin).Unit * 2000
+                            origin, (target.Position - origin).Unit * 2000
                         )
                     end
 
@@ -3888,9 +4213,7 @@ if type(hookmetamethod) == "function" and not ENV.UC4HooksInstalled then
 
             return oldIndex(self, key)
         end)
-    end
-
-    pcall(HookIndex)
+    end)
 
     if type(getnamecallmethod) == "function" then
         pcall(function()
@@ -3901,72 +4224,60 @@ if type(hookmetamethod) == "function" and not ENV.UC4HooksInstalled then
                 local method = getnamecallmethod()
                 local provider = ENV.UC4Provider
 
-                if provider and not Scanning then
-                    if self == workspace
-                        and (method == "Raycast"
-                            or method == "FindPartOnRay"
-                            or method == "FindPartOnRayWithIgnoreList") then
+                if provider and not Scanning and self == workspace
+                    and (method == "Raycast"
+                        or method == "FindPartOnRay"
+                        or method == "FindPartOnRayWithIgnoreList") then
 
-                        local target = provider()
+                    local target = provider()
 
-                        if target then
-                            if method == "Raycast" then
-                                local origin = args[1]
-                                local direction = args[2]
+                    if target then
+                        if method == "Raycast" then
+                            local origin = args[1]
+                            local direction = args[2]
 
-                                if typeof(origin) == "Vector3"
-                                    and typeof(direction) == "Vector3"
-                                    and direction.Magnitude > 0 then
+                            if typeof(origin) == "Vector3"
+                                and typeof(direction) == "Vector3"
+                                and direction.Magnitude > 0 then
 
-                                    local offset = target.Position - origin
+                                local offset = target.Position - origin
 
-                                    if offset.Magnitude > 0 then
-                                        args[2] = offset.Unit * math.max(
-                                            direction.Magnitude,
-                                            offset.Magnitude + 1
-                                        )
-
-                                        if States["Magic Bullets"] then
-                                            local params = RaycastParams.new()
-                                            params.FilterType =
-                                                Enum.RaycastFilterType.Include
-                                            params.FilterDescendantsInstances = {
-                                                target.Character
-                                            }
-                                            params.IgnoreWater = true
-                                            args[3] = params
-                                        end
-
-                                        return oldNamecall(self, unpack(args))
-                                    end
-                                end
-                            else
-                                local ray = args[1]
-
-                                if typeof(ray) == "Ray" then
-                                    args[1] = Ray.new(
-                                        ray.Origin,
-                                        (target.Position - ray.Origin).Unit
-                                            * math.max(
-                                                ray.Direction.Magnitude,
-                                                (target.Position - ray.Origin).Magnitude + 1
-                                            )
+                                if offset.Magnitude > 0 then
+                                    args[2] = offset.Unit * math.max(
+                                        direction.Magnitude,
+                                        offset.Magnitude + 1
                                     )
+
+                                    if States["Magic Bullets"] then
+                                        local params = RaycastParams.new()
+                                        params.FilterType =
+                                            Enum.RaycastFilterType.Include
+                                        params.FilterDescendantsInstances = {
+                                            target.Character
+                                        }
+                                        params.IgnoreWater = true
+                                        args[3] = params
+                                    end
 
                                     return oldNamecall(self, unpack(args))
                                 end
                             end
-                        end
-                    elseif self == workspace.CurrentCamera
-                        and method == "ViewportPointToRay" then
+                        else
+                            local ray = args[1]
 
-                        local target = provider()
+                            if typeof(ray) == "Ray" then
+                                local offset = target.Position - ray.Origin
 
-                        if target then
-                            return Ray.new(
-                                target.Position - Vector3.new(0, 0, 0),
-                                Vector3.zero
-                            )
+                                args[1] = Ray.new(
+                                    ray.Origin,
+                                    offset.Unit * math.max(
+                                        ray.Direction.Magnitude,
+                                        offset.Magnitude + 1
+                                    )
+                                )
+
+                                return oldNamecall(self, unpack(args))
+                            end
                         end
                     end
                 end
@@ -4032,12 +4343,7 @@ local function HideESP(data)
 end
 
 local function CreateESP(player, character)
-    local data = {
-        Character = character,
-        Objects = {},
-        Weapon = {},
-        Bones = {}
-    }
+    local data = {Character = character, Objects = {}, Weapon = {}, Bones = {}}
 
     data.Highlight = New("Highlight", {
         Adornee = character,
@@ -4194,8 +4500,7 @@ local function DrawWeapon(data, x, y, color)
         )
 
         part.Size = UDim2.fromOffset(
-            math.max(1, width * shape[3]),
-            math.max(1, height * shape[4])
+            math.max(1, width * shape[3]), math.max(1, height * shape[4])
         )
 
         part.BackgroundColor3 = color
@@ -4239,11 +4544,8 @@ local function DrawSkeleton(data, camera, character)
 
                 if frame then
                     DrawSegment(
-                        frame,
-                        Vector2.new(a.X, a.Y),
-                        Vector2.new(b.X, b.Y),
-                        C.SkeletonThickness,
-                        color
+                        frame, Vector2.new(a.X, a.Y), Vector2.new(b.X, b.Y),
+                        C.SkeletonThickness, color
                     )
                 end
             end
@@ -4500,11 +4802,6 @@ end)
 
 Connect(ClearObjects.MouseButton1Click, ClearSpawned)
 
-Connect(SpawnVehicle.MouseButton1Click, function()
-    local ok, message = AdapterCall({"SpawnVehicle"}, C.VehicleName)
-    Notify(ok and "Vehiculo solicitado." or tostring(message), not ok)
-end)
-
 Connect(SaveWaypoint.MouseButton1Click, function()
     local root = Parts(LP.Character)
 
@@ -4615,60 +4912,6 @@ Connect(DeleteMap.MouseButton1Click, function()
     Notify(count .. " partes borradas.", false)
 end)
 
-local KillBrickTag = "UC4Kill_" .. ID
-local KillBrickRunning = false
-
-Connect(KillBricks.MouseButton1Click, function()
-    local count = 0
-
-    for _, part in ipairs(MapParts()) do
-        if not part:GetAttribute(KillBrickTag) then
-            part:SetAttribute(KillBrickTag, true)
-            count += 1
-        end
-    end
-
-    if KillBrickRunning then
-        return
-    end
-
-    KillBrickRunning = true
-
-    task.spawn(function()
-        while Alive do
-            local root, humanoid = Parts(LP.Character)
-
-            if root and humanoid and humanoid.Health > 0 then
-                for _, part in ipairs(workspace:GetPartBoundsInRadius(
-                    root.Position, root.Size.Magnitude / 2 + 1
-                )) do
-                    if part:GetAttribute(KillBrickTag) then
-                        humanoid.Health = 0
-                        break
-                    end
-                end
-            end
-
-            task.wait(0.15)
-        end
-    end)
-
-    Notify(count .. " kill bricks activados.", false)
-end)
-
-Connect(RemoveKillBricks.MouseButton1Click, function()
-    local count = 0
-
-    for _, part in ipairs(workspace:GetDescendants()) do
-        if part:IsA("BasePart") and part:GetAttribute(KillBrickTag) then
-            part:SetAttribute(KillBrickTag, nil)
-            count += 1
-        end
-    end
-
-    Notify(count .. " kill bricks quitados.", false)
-end)
-
 Connect(InvisibleWalls.MouseButton1Click, function()
     local root = Parts(LP.Character)
 
@@ -4716,111 +4959,87 @@ Connect(ClearLights.MouseButton1Click, function()
     end
 end)
 
-Connect(LocalMoney.MouseButton1Click, function()
-    local stats = LP:FindFirstChild("leaderstats")
-
-    if not stats then
-        Notify("No hay leaderstats.", true)
-        return
-    end
-
-    local query = C.MoneyStat:lower()
-
-    if query == "" then
-        for _, stat in ipairs(stats:GetChildren()) do
-            local name = stat.Name:lower()
-
-            if name:find("cash", 1, true) or name:find("money", 1, true)
-                or name:find("coin", 1, true) or name:find("gold", 1, true)
-                or name:find("dinero", 1, true) then
-                query = name
-                break
-            end
-        end
-    end
-
-    for _, stat in ipairs(stats:GetDescendants()) do
-        if (
-            stat:IsA("IntValue") or stat:IsA("NumberValue")
-            or stat:IsA("StringValue")
-        ) and stat.Name:lower():find(query, 1, true) then
-
-            pcall(function()
-                if stat:IsA("StringValue") then
-                    stat.Value = tostring(C.MoneyAmount)
-                else
-                    stat.Value = C.MoneyAmount
-                end
-            end)
-
-            Notify("Dinero visual cambiado. No es dinero real del servidor.", true)
-            return
-        end
-    end
-
-    Notify("Leaderstat no encontrado.", true)
-end)
-
+-- DINERO
 Connect(ServerMoney.MouseButton1Click, function()
-    local ok, message = AdapterCall(
-        {"SetMoney", "GiveMoney", "AddMoney"}, C.MoneyAmount, C.MoneyStat
-    )
-
-    Notify(ok and "Dinero solicitado al adaptador." or tostring(message), not ok)
+    local ok, message = GiveMoney(C.MoneyAmount)
+    MoneyLog.Text = message
+    Notify(message, not ok)
 end)
 
-local function CrateCandidates()
-    local list = {}
-    local seen = {}
+Connect(LocalMoney.MouseButton1Click, function()
+    local ok = LocalCash(C.MoneyAmount)
+    local message = ok
+        and "Cambiado en pantalla y en leaderstats."
+        or "No se encontro leaderstat de dinero."
 
-    for _, name in ipairs({"Cases", "Crates"}) do
-        local folder = ReplicatedStorage:FindFirstChild(name)
+    MoneyLog.Text = message
+    Notify(message, not ok)
+end)
 
-        if folder then
-            for _, object in ipairs(folder:GetDescendants()) do
-                if not seen[object] and (object:IsA("Model")
-                    or object:IsA("Folder") or object:IsA("Tool")
-                    or object:IsA("BasePart")) then
-                    seen[object] = true
-                    table.insert(list, object.Name)
-                end
-            end
-        end
+Connect(ProbeMoney.MouseButton1Click, function()
+    local lines = {}
+
+    for _, name in ipairs(MoneyGetNames) do
+        local ok, result = NetGet(name, 1)
+
+        table.insert(
+            lines,
+            "get " .. name .. " = ok:" .. tostring(ok)
+            .. " res:" .. tostring(result)
+        )
     end
 
-    return list
-end
+    MoneyLog.Text = table.concat(lines, "\n")
+    BridgeWrite("Prueba de dinero ejecutada.")
+end)
 
+-- CAJAS
 Connect(ListCrates.MouseButton1Click, function()
-    local list = CrateCandidates()
+    local crates = FindCrates()
 
-    if #list == 0 then
-        CrateList.Text = "No hay carpeta Cases ni Crates en ReplicatedStorage."
+    if #crates == 0 then
+        CrateList.Text = "No hay cajas con atributo CrateSettings."
         return
     end
 
-    table.sort(list)
-    local shown = {}
+    local lines = {}
 
-    for index, name in ipairs(list) do
-        if index > 25 then
+    for index, crate in ipairs(crates) do
+        if index > 12 then
             break
         end
 
-        table.insert(shown, name)
+        local price, option = CratePrice(crate)
+
+        table.insert(
+            lines,
+            tostring(crate:GetAttribute("DisplayName") or crate.Name)
+            .. " | mejor opcion: " .. tostring(option)
+            .. " | precio: " .. tostring(price)
+        )
     end
 
-    CrateList.Text = table.concat(shown, " | ")
-end)
-
-Connect(OpenCrate.MouseButton1Click, function()
-    local ok, message = AdapterCall({"OpenCrate"}, C.CrateName)
-    Notify(ok and "Caja solicitada." or tostring(message), not ok)
+    CrateList.Text = table.concat(lines, "\n")
+    BridgeWrite(#crates .. " cajas detectadas.")
 end)
 
 Connect(OpenBestCrate.MouseButton1Click, function()
-    local ok, message = AdapterCall({"OpenBestCrate", "OpenCrate"}, C.CrateName)
-    Notify(ok and "Mejor caja solicitada." or tostring(message), not ok)
+    local ok, message = OpenCrate("")
+    CrateList.Text = message
+    Notify(message, not ok)
+end)
+
+Connect(OpenCrateBtn.MouseButton1Click, function()
+    local ok, message = OpenCrate(C.CrateName)
+    CrateList.Text = message
+    Notify(message, not ok)
+end)
+
+Connect(DiagButton.MouseButton1Click, DumpDiagnostics)
+
+Connect(ClearDiag.MouseButton1Click, function()
+    table.clear(BridgeLog)
+    BridgeLogLabel.Text = "Registro limpio."
 end)
 
 -- ENTORNO
@@ -5153,16 +5372,14 @@ local function ApplySkin(data, remember)
         end
 
         Notify(
-            C.SkinForce
-                and "Skin aplicada en modo manual."
-                or "Skin aplicada.",
+            C.SkinForce and "Skin aplicada en modo manual." or "Skin aplicada.",
             false
         )
 
         return true
     end
 
-    Notify("El juego rechazo la skin. Prueba activando modo manual.", true)
+    Notify("El juego rechazo la skin. Activa modo manual.", true)
     return false
 end
 
@@ -5175,7 +5392,7 @@ end)
 
 TextControl(CopySkinPage, "SkinTarget", "Jugador a copiar", "Nombre o parte")
 Bool(CopySkinPage, "KeepSkin", "Reaplicar al reaparecer")
-Bool(CopySkinPage, "SkinForce", "Forzar modo manual (sin ApplyDescription)")
+Bool(CopySkinPage, "SkinForce", "Forzar modo manual")
 
 local CopySkin = Button(CopySkinPage, "Copiar y equipar skin", "Accent")
 local RestoreSkin = Button(CopySkinPage, "Restaurar apariencia original", "Warn")
@@ -5349,6 +5566,26 @@ New("UIListLayout", {
     SortOrder = Enum.SortOrder.Name
 }, SavedSkinList)
 
+local function LoadSavedSkinFile(name)
+    local encoded = SkinMemory[name]
+
+    if not encoded and type(readfile) == "function" then
+        pcall(function()
+            encoded = readfile(SkinFolder .. "/" .. name .. ".json")
+        end)
+    end
+
+    if not encoded then
+        return nil
+    end
+
+    local ok, data = pcall(function()
+        return HTTP:JSONDecode(encoded)
+    end)
+
+    return ok and data or nil
+end
+
 local function RefreshSavedSkinList()
     for _, child in ipairs(SavedSkinList:GetChildren()) do
         if child:IsA("TextButton") then
@@ -5382,24 +5619,13 @@ local function RefreshSavedSkinList()
     for _, name in ipairs(names) do
         local button = Button(SavedSkinList, "Cargar: " .. name, "Button")
         button.Size = UDim2.new(1, -12, 0, 31)
+        FixedButtons[button] = true
 
         Connect(button.MouseButton1Click, function()
-            local encoded = SkinMemory[name]
+            local data = LoadSavedSkinFile(name)
 
-            if not encoded and type(readfile) == "function" then
-                pcall(function()
-                    encoded = readfile(SkinFolder .. "/" .. name .. ".json")
-                end)
-            end
-
-            if encoded then
-                local ok, data = pcall(function()
-                    return HTTP:JSONDecode(encoded)
-                end)
-
-                if ok then
-                    ApplySkin(data, true)
-                end
+            if data then
+                ApplySkin(data, true)
             end
         end)
     end
@@ -5432,26 +5658,12 @@ Connect(SaveSkin.MouseButton1Click, function()
 end)
 
 Connect(LoadSavedSkin.MouseButton1Click, function()
-    local name = CleanName(C.SkinName)
-    local encoded = SkinMemory[name]
+    local data = LoadSavedSkinFile(CleanName(C.SkinName))
 
-    if not encoded and type(readfile) == "function" then
-        pcall(function()
-            encoded = readfile(SkinFolder .. "/" .. name .. ".json")
-        end)
-    end
-
-    if not encoded then
-        Notify("Skin no encontrada.", true)
-        return
-    end
-
-    local ok, data = pcall(function()
-        return HTTP:JSONDecode(encoded)
-    end)
-
-    if ok then
+    if data then
         ApplySkin(data, true)
+    else
+        Notify("Skin no encontrada.", true)
     end
 end)
 
@@ -5510,9 +5722,13 @@ Connect(SaveCurrentAuto.MouseButton1Click, function()
 end)
 
 Connect(ApplySavedAuto.MouseButton1Click, function()
-    C.SkinName = "actual"
-    RefreshControls()
-    LoadSavedSkin.MouseButton1Click:Fire()
+    local data = LoadSavedSkinFile("actual")
+
+    if data then
+        ApplySkin(data, true)
+    else
+        Notify("No hay skin guardada como 'actual'.", true)
+    end
 end)
 
 -- INTERFAZ
@@ -5534,15 +5750,10 @@ end
 
 local function ApplySizes()
     for _, button in ipairs(SizedButtons) do
-        if button and button.Parent then
-            if button.Parent == TabBar then
-                button.Size = UDim2.new(1, 0, 0, 30)
-            elseif button.Parent and button.Parent.Parent
-                and button.Parent.Parent.Name == "ScrollingFrame" then
-                button.Size = UDim2.fromOffset(116, 28)
-            else
-                button.Size = UDim2.new(button.Size.X.Scale, button.Size.X.Offset, 0, C.ButtonHeight)
-            end
+        if button and button.Parent and not FixedButtons[button] then
+            button.Size = UDim2.new(
+                button.Size.X.Scale, button.Size.X.Offset, 0, C.ButtonHeight
+            )
         end
     end
 
@@ -5847,7 +6058,7 @@ Connect(ResetAppearance.MouseButton1Click, function()
         "UIScale", "UITransparency", "PanelOpacity", "TopOpacity",
         "ButtonHeight", "TextSize", "FontName", "TabWidth",
         "CornerOverride", "StrokeOverride", "GlowStrength", "RainbowUI",
-        "GradientSpeed", "Blur", "BlurSize", "Compact", "BackgroundImage",
+        "GradientSpeed", "Blur", "BlurSize", "BackgroundImage",
         "HeaderImage", "CornerImage", "ImageTransparency", "AccentCustom",
         "AccentHex"
     }
@@ -5933,6 +6144,7 @@ local function RunSearch()
 
             local button = Button(SearchList, name, "Button")
             button.Size = UDim2.new(1, -12, 0, 30)
+            FixedButtons[button] = true
 
             Connect(button.MouseButton1Click, function()
                 local page = FeaturePage[name]
@@ -5944,7 +6156,6 @@ local function RunSearch()
                 local feature = Features[name]
 
                 if feature and feature.Row then
-                    local original = feature.Row.BackgroundColor3
                     feature.Row.BackgroundColor3 = TC("Accent")
 
                     task.delay(1.2, function()
@@ -6277,6 +6488,7 @@ RefreshConfigs = function()
     for _, name in ipairs(names) do
         local button = Button(ConfigList, "Cargar: " .. name, "Button")
         button.Size = UDim2.new(1, -12, 0, 31)
+        FixedButtons[button] = true
 
         Connect(button.MouseButton1Click, function()
             LoadConfiguration(name)
@@ -6429,18 +6641,6 @@ SetFeature = function(name, enabled)
             ClearPlatform()
         end
 
-    elseif name == "Anti Fling" then
-        if enabled then
-            local root = Parts(LP.Character)
-
-            if root then
-                pcall(function()
-                    root.CustomPhysicalProperties =
-                        PhysicalProperties.new(0.7, 0.3, 0.5, 1, 1)
-                end)
-            end
-        end
-
     elseif name == "Hitbox" then
         if enabled then
             UpdateHitbox()
@@ -6525,7 +6725,6 @@ SetFeature = function(name, enabled)
     elseif name == "No Recoil" or name == "No Bullet Drop"
         or name == "No Spread" or name == "Instant Reload"
         or name == "Fast Equip" then
-
         RestoreWeaponPatches()
         PatchAllWeapons()
 
@@ -6988,34 +7187,29 @@ Connect(RS.Heartbeat, function(delta)
         end
     end
 
-    if States["Auto Equip"] and character and humanoid then
-        local tool = FindTool(C.WeaponName)
+    if States["Auto Equip"] and character and humanoid and C.WeaponName ~= "" then
+        if not character:FindFirstChildOfClass("Tool") then
+            local backpack = LP:FindFirstChild("Backpack")
+            local tool = backpack and backpack:FindFirstChild(C.WeaponName, true)
 
-        if tool and not character:FindFirstChildOfClass("Tool") then
-            pcall(function()
-                humanoid:EquipTool(tool)
-            end)
+            if tool and tool:IsA("Tool") then
+                pcall(function()
+                    humanoid:EquipTool(tool)
+                end)
+            end
         end
     end
 
     if States["Auto Collect"]
         and os.clock() - LastAutoCollect >= C.AutoInterval then
         LastAutoCollect = os.clock()
-        AdapterCall({"CollectCash", "Collect", "AutoCollect"})
-    end
-
-    if States["Auto Sell"] then
-        AdapterCall({"AutoSell", "Sell"})
-    end
-
-    if States["Auto Buy"] then
-        AdapterCall({"AutoBuy", "Buy"})
+        NetSend("collect_cash")
     end
 
     if States["Auto Open Best"]
         and os.clock() - LastAutoOpen >= C.AutoOpenInterval then
         LastAutoOpen = os.clock()
-        AdapterCall({"OpenBestCrate", "OpenCrate"}, C.AutoCrateName)
+        OpenCrate(C.AutoCrateName)
     end
 
     for player, data in pairs(Frozen) do
@@ -7085,7 +7279,7 @@ Connect(UIS.TouchEnded, function()
     TouchHeld = false
 end)
 
--- HOTKEYS Y CAPTURA DE TECLAS
+-- HOTKEYS
 Connect(UIS.InputBegan, function(input, processed)
     if not Alive then
         return
@@ -7126,7 +7320,10 @@ Connect(UIS.InputBegan, function(input, processed)
     end
 
     if PanicKey and input.KeyCode == PanicKey then
-        Shutdown()
+        if Shutdown then
+            Shutdown()
+        end
+
         return
     end
 
@@ -7186,7 +7383,7 @@ Connect(UIS.InputChanged, function(input)
     )
 end)
 
--- ARRASTRE DE LA VENTANA
+-- ARRASTRE
 local Dragging = false
 local DragStart
 local StartPosition
@@ -7300,11 +7497,10 @@ Connect(LP.CharacterAdded, function(character)
     end
 
     RestoreWeapons(character)
-    task.delay(0.6, RefreshTargetList)
 end)
 
--- CIERRE Y RESTAURACION
-local function Shutdown()
+-- CIERRE
+Shutdown = function()
     if Closing then
         return
     end
@@ -7380,7 +7576,11 @@ local function Shutdown()
     end)
 end
 
-ENV.UC4Cleanup = Shutdown
+ENV.UC4Cleanup = function()
+    if Shutdown then
+        Shutdown()
+    end
+end
 
 local Minimized = false
 
@@ -7398,8 +7598,13 @@ Connect(Minimize.MouseButton1Click, function()
     Minimize.Text = Minimized and "+" or "-"
 end)
 
-Connect(Close.MouseButton1Click, Shutdown)
-Connect(Panic.MouseButton1Click, Shutdown)
+Connect(Close.MouseButton1Click, function()
+    Shutdown()
+end)
+
+Connect(Panic.MouseButton1Click, function()
+    Shutdown()
+end)
 
 -- INICIO
 do
@@ -7410,13 +7615,16 @@ do
     end
 end
 
-RefreshTargetList()
+RefreshTargetList(true)
 RefreshWeaponList()
 RefreshSavedSkinList()
 RefreshConfigs()
 RefreshControls()
 RefreshAppearance()
 SelectTab("MOVIMIENTO")
+
+BridgeWrite("Puente listo. Get=" .. tostring(GetRemote ~= nil)
+    .. " Send=" .. tostring(SendRemote ~= nil))
 
 task.delay(1, function()
     if Alive then

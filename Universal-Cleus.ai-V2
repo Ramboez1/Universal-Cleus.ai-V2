@@ -1459,16 +1459,23 @@ local function AdapterCall(names, ...)
     return false, "No hay adaptador configurado para esta accion."
 end
 
+-- Adaptador opcional de Block Spin.
+-- Importante: no usar WaitForChild sin timeout aquí. En otros juegos
+-- esta jerarquía puede no existir y bloquearía toda la inicialización.
 local BlockSpinNet
 
-pcall(function()
-    BlockSpinNet = require(
-        ReplicatedStorage
-            :WaitForChild("Modules")
-            :WaitForChild("Core")
-            :WaitForChild("Net")
-    )
-end)
+do
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local core = modules and modules:FindFirstChild("Core")
+    local net = core and core:FindFirstChild("Net")
+
+    if net and net:IsA("ModuleScript") then
+        local ok, result = pcall(require, net)
+        if ok then
+            BlockSpinNet = result
+        end
+    end
+end
 
 if type(BlockSpinNet) == "table"
     and type(BlockSpinNet.send) == "function" then

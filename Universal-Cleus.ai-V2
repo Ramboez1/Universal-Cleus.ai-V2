@@ -10,18 +10,30 @@ local StarterPack = game:GetService("StarterPack")
 local LP = Players.LocalPlayer
 local PG = LP:WaitForChild("PlayerGui")
 local Mouse = LP:GetMouse()
-local ENV = type(getgenv) == "function" and getgenv() or _G
 
-if type(ENV.UC5Cleanup) == "function" then
-    pcall(ENV.UC5Cleanup)
+local ENV = _G
+pcall(function()
+    if type(getgenv) == "function" then
+        local ok, env = pcall(getgenv)
+        if ok and env then ENV = env end
+    end
+end)
+
+if type(ENV.UC6Cleanup) == "function" then
+    pcall(ENV.UC6Cleanup)
 end
 
-local Adapter =
-    type(ENV.UniversalGameAdapter) == "table" and ENV.UniversalGameAdapter
-    or type(ENV.LocalWeaponAPI) == "table" and ENV.LocalWeaponAPI
-    or {}
+local Adapter = {}
 
-local ID = HTTP:GenerateGUID(false):sub(1, 8)
+pcall(function()
+    if type(ENV.UniversalGameAdapter) == "table" then
+        Adapter = ENV.UniversalGameAdapter
+    elseif type(ENV.LocalWeaponAPI) == "table" then
+        Adapter = ENV.LocalWeaponAPI
+    end
+end)
+
+local ID = tostring(math.random(100000, 999999))
 local Alive = true
 local Closing = false
 
@@ -170,7 +182,7 @@ local C = {
     DecorationDensity = 20,
     DecorationAnimation = true,
     DecorationTransparency = 0.72,
-    StickerText = "UC5 // CUSTOM",
+    StickerText = "UC6 // CUSTOM",
     BackgroundImage = "",
     HeaderImage = "",
     CornerImage = "",
@@ -421,10 +433,15 @@ local function New(class, properties, parent)
     local object = Instance.new(class)
 
     for property, value in pairs(properties or {}) do
-        object[property] = value
+        pcall(function()
+            object[property] = value
+        end)
     end
 
-    object.Parent = parent
+    if parent then
+        object.Parent = parent
+    end
+
     return object
 end
 
@@ -457,7 +474,10 @@ local function TC(key)
 end
 
 local function Paint(object, property, key)
-    object[property] = TC(key)
+    pcall(function()
+        object[property] = TC(key)
+    end)
+
     table.insert(Painted, {object, property, key})
 end
 
@@ -499,22 +519,21 @@ end
 
 local UIParent = PG
 
-if type(gethui) == "function" then
-    local ok, result = pcall(gethui)
-
-    if ok and result then
-        UIParent = result
+pcall(function()
+    if type(gethui) == "function" then
+        local ok, result = pcall(gethui)
+        if ok and result then UIParent = result end
     end
-end
+end)
 
 local GUI = New("ScreenGui", {
-    Name = "UC5_" .. ID,
+    Name = "UC6_" .. ID,
     ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 }, UIParent)
 
 local OverlayGUI = New("ScreenGui", {
-    Name = "UC5Overlay_" .. ID,
+    Name = "UC6Overlay_" .. ID,
     ResetOnSpawn = false,
     IgnoreGuiInset = true,
     DisplayOrder = 1000,
@@ -579,7 +598,7 @@ local Title = New("TextLabel", {
     Position = UDim2.fromOffset(16, 5),
     Size = UDim2.new(1, -190, 0, 25),
     BackgroundTransparency = 1,
-    Text = "UNIVERSAL CONTROL V5",
+    Text = "UNIVERSAL CONTROL V6",
     TextXAlignment = Enum.TextXAlignment.Left,
     Font = Enum.Font.GothamBlack,
     TextSize = 17,
@@ -693,7 +712,7 @@ local function Notify(text, isError)
 
     task.delay(4, function()
         if Alive and token == NotifyToken then
-            Status.Text = "UC5 listo. RightControl oculta o muestra."
+            Status.Text = "UC6 listo. RightControl oculta o muestra."
             Status.TextColor3 = TC("Muted")
         end
     end)
@@ -702,6 +721,23 @@ end
 local Tabs = {}
 local TabButtons = {}
 local CurrentTab = "MOVIMIENTO"
+
+local RefreshControls
+local RefreshAppearance
+local ApplyTheme
+local StopSpectateNow
+local SetFeature
+
+local function SyncFeature(name)
+    local feature = Features[name]
+    if not feature then return end
+
+    feature.Toggle.Text = States[name] and "ON" or "OFF"
+    feature.Toggle.BackgroundColor3 = States[name] and TC("Good") or TC("Button")
+    feature.Key.Text = Binds[name] and Binds[name].Name or "Sin tecla"
+    feature.Mode.Text = Modes[name] == "Hold" and "Mantener" or "Alternar"
+    feature.Mode.BackgroundColor3 = Modes[name] == "Hold" and TC("Warn") or TC("Accent")
+end
 
 local function SelectTab(name)
     CurrentTab = name
@@ -856,28 +892,6 @@ local ConfigPage = ConfigTab("Guardar y cargar")
 
 local MenuKey = Enum.KeyCode.RightControl
 local Capturing
-local SetFeature
-
-local RefreshControls
-local RefreshAppearance
-local ApplyTheme
-local StopSpectateNow
-
-local function SyncFeature(name)
-    local feature = Features[name]
-
-    if not feature then
-        return
-    end
-
-    feature.Toggle.Text = States[name] and "ON" or "OFF"
-    feature.Toggle.BackgroundColor3 =
-        States[name] and TC("Good") or TC("Button")
-    feature.Key.Text = Binds[name] and Binds[name].Name or "Sin tecla"
-    feature.Mode.Text = Modes[name] == "Hold" and "Mantener" or "Alternar"
-    feature.Mode.BackgroundColor3 =
-        Modes[name] == "Hold" and TC("Warn") or TC("Accent")
-end
 
 local function Feature(parent, name, key, mode)
     table.insert(FeatureOrder, name)
@@ -1187,8 +1201,7 @@ end
 
 RefreshControls = function()
     for _, callback in ipairs(Refreshers) do
-        local ok, err = pcall(callback)
-        if not ok then warn("Refresh " .. tostring(err)) end
+        pcall(callback)
     end
 end
 
@@ -1219,9 +1232,9 @@ local BlockSpinNet
 pcall(function()
     BlockSpinNet = require(
         ReplicatedStorage
-            :WaitForChild("Modules")
-            :WaitForChild("Core")
-            :WaitForChild("Net")
+            :WaitForChild("Modules", 3)
+            :WaitForChild("Core", 3)
+            :WaitForChild("Net", 3)
     )
 end)
 
@@ -1421,68 +1434,6 @@ New("UIPadding", {
     PaddingBottom = UDim.new(0, 6)
 }, InventoryList)
 
-Connect(ScanInventory.MouseButton1Click, function()
-    for _, child in ipairs(InventoryList:GetChildren()) do
-        if child:IsA("TextLabel") then
-            child:Destroy()
-        end
-    end
-
-    local query = C.InventoryTarget
-    local target = (query ~= "" and FindPlayer(query)) or LP
-
-    if not target then
-        InventoryStatus.Text = "Jugador no encontrado."
-        return
-    end
-
-    local backpack = target:FindFirstChild("Backpack")
-    local equipped = target.Character and target.Character:FindFirstChildOfClass("Tool")
-    local found = 0
-
-    local function Row(text, color)
-        local row = New("TextLabel", {
-            Size = UDim2.new(1, -8, 0, 26),
-            BackgroundTransparency = 1,
-            Text = text,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            Font = Enum.Font.Gotham,
-            TextSize = 12
-        }, InventoryList)
-
-        row.TextColor3 = color or TC("Text")
-        found += 1
-    end
-
-    if equipped then Row("[EQUIPADO] " .. equipped.Name, TC("Accent")) end
-
-    if backpack then
-        for _, child in ipairs(backpack:GetChildren()) do
-            if child:IsA("Tool") then Row(child.Name) end
-        end
-    end
-
-    local char = target.Character
-
-    if char then
-        for _, child in ipairs(char:GetChildren()) do
-            if child:IsA("Accessory") then Row("[ACC] " .. child.Name, TC("Muted")) end
-        end
-    end
-
-    for _, container in ipairs({target, char}) do
-        if container then
-            for attribute, value in pairs(container:GetAttributes()) do
-                if type(value) == "number" or type(value) == "string" then
-                    Row("[ATR] " .. attribute .. " = " .. tostring(value), TC("Muted"))
-                end
-            end
-        end
-    end
-
-    InventoryStatus.Text = target.Name .. ": " .. found .. " elementos."
-end)
-
 -- COMBATE
 Feature(AimPage, "Aimbot", "V", "Hold")
 Number(AimPage, "AimFOV", "Radio FOV", 10, 1000)
@@ -1639,7 +1590,7 @@ TextControl(CratePage, "CrateName", "Nombre de caja", "Caja")
 local OpenCrate = Button(CratePage, "Abrir mediante adaptador", "Accent")
 
 -- ESTADO
-local SpawnFolder = New("Folder", {Name = "UC5Objects_" .. ID}, workspace)
+local SpawnFolder = New("Folder", {Name = "UC6Objects_" .. ID}, workspace)
 
 local GodConnection
 local GodDiedConnection
@@ -1744,8 +1695,8 @@ local function StopFly()
     local root = Parts(LP.Character)
     if not root then return end
 
-    local velocity = root:FindFirstChild("UC5V_" .. ID)
-    local gyro = root:FindFirstChild("UC5G_" .. ID)
+    local velocity = root:FindFirstChild("UC6V_" .. ID)
+    local gyro = root:FindFirstChild("UC6G_" .. ID)
 
     if velocity then velocity:Destroy() end
     if gyro then gyro:Destroy() end
@@ -2344,7 +2295,7 @@ local function PrepareTool(tool)
     tool.Enabled = true
     tool.ManualActivationOnly = false
     tool.CanBeDropped = false
-    tool:SetAttribute("UC5Clone", true)
+    tool:SetAttribute("UC6Clone", true)
 
     for _, object in ipairs(tool:GetDescendants()) do
         if object:IsA("LocalScript") then object.Disabled = false end
@@ -2541,12 +2492,12 @@ end
 
 Connect(Mouse.Button1Down, function()
     local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
-    if tool and tool:GetAttribute("UC5Clone") then FireEquipped() end
+    if tool and tool:GetAttribute("UC6Clone") then FireEquipped() end
 end)
 
 Connect(Mouse.Button1Up, function()
     local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
-    if tool and tool:GetAttribute("UC5Clone") then
+    if tool and tool:GetAttribute("UC6Clone") then
         pcall(function() tool:Deactivate() end)
     end
 end)
@@ -2737,19 +2688,17 @@ local Provider = function()
     return GetTarget(SilentOptions())
 end
 
-ENV.UC5Provider = Provider
+ENV.UC6Provider = Provider
 
-if type(hookmetamethod) == "function"
-    and not ENV.UC5HooksInstalled then
-
-    pcall(function()
+pcall(function()
+    if type(hookmetamethod) == "function" and not ENV.UC6HooksInstalled then
         local oldIndex
 
         oldIndex = hookmetamethod(
             game,
             "__index",
             function(self, key)
-                local provider = ENV.UC5Provider
+                local provider = ENV.UC6Provider
 
                 if provider
                     and self == Mouse
@@ -2774,10 +2723,8 @@ if type(hookmetamethod) == "function"
                 return oldIndex(self, key)
             end
         )
-    end)
 
-    if type(getnamecallmethod) == "function" then
-        pcall(function()
+        if type(getnamecallmethod) == "function" then
             local oldNamecall
 
             oldNamecall = hookmetamethod(
@@ -2786,7 +2733,7 @@ if type(hookmetamethod) == "function"
                 function(self, ...)
                     local args = {...}
                     local method = getnamecallmethod()
-                    local provider = ENV.UC5Provider
+                    local provider = ENV.UC6Provider
 
                     if provider
                         and not Scanning
@@ -2829,11 +2776,11 @@ if type(hookmetamethod) == "function"
                     return oldNamecall(self, ...)
                 end
             )
-        end)
-    end
+        end
 
-    ENV.UC5HooksInstalled = true
-end
+        ENV.UC6HooksInstalled = true
+    end
+end)
 
 -- ESP
 local function RemoveESP(player)
@@ -3367,7 +3314,7 @@ Connect(OpenCrate.MouseButton1Click, function()
 end)
 
 -- SKINS
-local SkinFolder = "UniversalControlV5Skins"
+local SkinFolder = "UniversalControlV6Skins"
 local SkinMemory = {}
 local CurrentSkin
 local OriginalSkin
@@ -3762,7 +3709,7 @@ TextControl(CustomizePage, "ChatSpoofText", "Texto de chat local", "Mensaje")
 local SendSpoof = Button(CustomizePage, "Mostrar en consola", "Accent")
 
 Connect(SendSpoof.MouseButton1Click, function()
-    print("[UC5 CHAT] " .. tostring(C.ChatSpoofText))
+    print("[UC6 CHAT] " .. tostring(C.ChatSpoofText))
     Notify("Mensaje impreso en consola.", false)
 end)
 
@@ -3890,7 +3837,7 @@ RefreshAppearance = function()
     Decoration.Text = theme.Decoration
     Decoration.Visible = C.Decorations
 
-    Watermark.Text = "UC5 | " .. theme.Name
+    Watermark.Text = "UC6 | " .. theme.Name
     MainStroke.Thickness = theme.BorderSize
     ScaleObject.Scale = C.UIScale
     Main.BackgroundTransparency = C.UITransparency
@@ -3993,7 +3940,7 @@ Bool(ThemePage, "DecorationAnimation", "Animar decoracion")
 Choice(ThemePage, "DecorationStyle", "Estilo", {"Mixto", "Simbolos", "Lineas", "Etiquetas", "Minimo"})
 Number(ThemePage, "DecorationDensity", "Cantidad de adornos", 0, 40)
 Number(ThemePage, "DecorationTransparency", "Transparencia de adornos", 0.15, 0.95)
-TextControl(ThemePage, "StickerText", "Texto del sticker", "UC5 // CUSTOM")
+TextControl(ThemePage, "StickerText", "Texto del sticker", "UC6 // CUSTOM")
 TextControl(CustomizePage, "BackgroundImage", "ID imagen de fondo", "ID de imagen de Roblox")
 TextControl(CustomizePage, "HeaderImage", "ID imagen de cabecera", "ID de imagen de Roblox")
 TextControl(CustomizePage, "CornerImage", "ID imagen de esquina", "ID de imagen de Roblox")
@@ -4016,7 +3963,7 @@ Connect(RandomDecoration.MouseButton1Click, function()
     C.DecorationStyle = styles[math.random(1, #styles)]
     C.DecorationDensity = math.random(12, 40)
     C.DecorationTransparency = math.random(45, 85) / 100
-    C.StickerText = "UC5 // " .. Themes[C.Theme].Name:upper()
+    C.StickerText = "UC6 // " .. Themes[C.Theme].Name:upper()
 
     RefreshControls()
     RefreshAppearance()
@@ -4052,7 +3999,7 @@ Connect(RS.RenderStepped, function(delta)
 end)
 
 -- CONFIGURACIONES
-local ConfigFolder = "UniversalControlV5Configs"
+local ConfigFolder = "UniversalControlV6Configs"
 local ConfigMemory = {}
 
 TextControl(ConfigPage, "ConfigName", "Nombre", "Mi configuracion")
@@ -4620,15 +4567,15 @@ Connect(RS.Heartbeat, function(delta)
         local camera = workspace.CurrentCamera
 
         if camera then
-            local velocity = root:FindFirstChild("UC5V_" .. ID)
+            local velocity = root:FindFirstChild("UC6V_" .. ID)
                 or New("BodyVelocity", {
-                    Name = "UC5V_" .. ID,
+                    Name = "UC6V_" .. ID,
                     MaxForce = Vector3.new(100000, 100000, 100000)
                 }, root)
 
-            local gyro = root:FindFirstChild("UC5G_" .. ID)
+            local gyro = root:FindFirstChild("UC6G_" .. ID)
                 or New("BodyGyro", {
-                    Name = "UC5G_" .. ID,
+                    Name = "UC6G_" .. ID,
                     MaxTorque = Vector3.new(100000, 100000, 100000),
                     P = 10000
                 }, root)
@@ -4961,15 +4908,15 @@ local function Shutdown()
 
     table.clear(Connections)
 
-    ENV.UC5Provider = nil
-    ENV.UC5Cleanup = nil
+    ENV.UC6Provider = nil
+    ENV.UC6Cleanup = nil
 
     pcall(function() SpawnFolder:Destroy() end)
     pcall(function() GUI:Destroy() end)
     pcall(function() OverlayGUI:Destroy() end)
 end
 
-ENV.UC5Cleanup = Shutdown
+ENV.UC6Cleanup = Shutdown
 
 local Minimized = false
 

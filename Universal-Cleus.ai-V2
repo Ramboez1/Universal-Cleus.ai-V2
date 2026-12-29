@@ -735,8 +735,11 @@ local function SelectTab(name)
 
     for tabName, root in pairs(Tabs) do
         root.Visible = tabName == name
-        TabButtons[tabName].BackgroundColor3 =
-            tabName == name and TC("Accent") or TC("Button")
+
+        if TabButtons[tabName] then
+            TabButtons[tabName].BackgroundColor3 =
+                tabName == name and TC("Accent") or TC("Button")
+        end
     end
 end
 
@@ -894,6 +897,7 @@ local ViewPage = ExtraVisualTab("Camara y viewmodel")
 local MenuKey = Enum.KeyCode.RightControl
 local Capturing
 local SetFeature
+local RefreshAppearance
 
 local HitboxParts = {}
 local RadarObjects = {}
@@ -1251,7 +1255,7 @@ end
 
 local function RefreshControls()
     for _, callback in ipairs(Refreshers) do
-        callback()
+        pcall(callback)
     end
 end
 
@@ -1769,6 +1773,7 @@ local SavedFOV
 local Waypoint
 local LastSafe
 local Spectating
+local SpectateBackup
 
 local PerformanceTime = 0
 local PerformanceFrames = 0
@@ -1776,7 +1781,6 @@ local ESPTime = 0
 local WeaponPatchTime = 0
 
 local ESPObjects = {}
-local Scanning = false
 local AimPlayer
 local Candidate
 local CandidateAt = 0
@@ -1844,9 +1848,333 @@ local AimCircle, AimStroke = MakeCircle()
 local SilentCircle, SilentStroke = MakeCircle()
 local MagicCircle, MagicStroke = MakeCircle()
 
+-- ============================================================
+-- HELPERS QUE FALTABAN (causa del cuelgue)
+-- ============================================================
+
 local function GetHumanoid()
     local _, humanoid = Parts(LP.Character)
     return humanoid
+end
+
+local function EnemyUnderCrosshair()
+    local camera = workspace.CurrentCamera
+    if not camera then return false end
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {LP.Character}
+
+    local ray = workspace:Raycast(
+        camera.CFrame.Position,
+        camera.CFrame.LookVector * C.TriggerDistance,
+        params
+    )
+
+    if not ray or not ray.Instance then return false end
+
+    local model = ray.Instance:FindFirstAncestorOfClass("Model")
+    if not model then return false end
+
+    local player = Players:GetPlayerFromCharacter(model)
+    if not player or player == LP then return false end
+    if C.TriggerTeam and player.Team == LP.Team then return false end
+    return true
+end
+
+local function FireEquipped()
+    local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+    if not tool then return end
+
+    local ok = pcall(function() tool:Activate() end)
+    if not ok then
+        pcall(function() tool:Deactivate() end)
+    end
+end
+
+local function RestoreWeaponPatches()
+    for tool, backup in pairs(WeaponPatches) do
+        if tool and tool.Parent then
+            for prop, value in pairs(backup) do
+                pcall(function() tool[prop] = value end)
+            end
+        end
+    end
+    table.clear(WeaponPatches)
+end
+
+local function PatchWeapon(tool)
+    if not tool:IsA("Tool") or WeaponPatches[tool] then return end
+
+    local backup = {}
+
+    if States["No Recoil"] and tool:FindFirstChild("MaxForce") then
+        backup.MaxForce = tool.MaxForce
+        pcall(function() tool.MaxForce = Vector3.zero end)
+    end
+
+    if States["No Recoil"] and tool:FindFirstChild("Recoil") then
+        backup.Recoil = tool.Recoil
+        pcall(function() tool.Recoil = 0 end)
+    end
+
+    if States["No Bullet Drop"] and tool:FindFirstChild("BulletDrop") then
+        backup.BulletDrop = tool.BulletDrop
+        pcall(function() tool.BulletDrop = 0 end)
+    end
+
+    if next(backup) then
+        WeaponPatches[tool] = backup
+    end
+end
+
+local function PatchAllWeapons()
+    if LP.Character then
+        for _, child in ipairs(LP.Character:GetChildren()) do
+            if child:IsA("Tool") then PatchWeapon(child) end
+        end
+    end
+
+    local backpack = LP:FindFirstChild("Backpack")
+    if backpack then
+        for _, child in ipairs(backpack:GetChildren()) do
+            if child:IsA("Tool") then PatchWeapon(child) end
+        end
+    end
+end
+
+local function AimOptions()
+    return {
+        Distance = C.AimDistance,
+        Team = C.AimTeam,
+        Wall = C.AimWall,
+        Part = C.AimPart,
+        Priority = C.AimPriority
+    }
+end
+
+local function GetTarget(options)
+    local camera = workspace.CurrentCamera
+    if not camera then return nil end
+
+    local best, bestScore = nil, math.huge
+    local viewport = camera.ViewportSize
+    local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP and player.Character then
+            local hum = player.Character:FindFirstChildOfClass("Humanoid")
+            local root = player.Character:FindFirstChild("HumanoidRootPart")
+            local part = player.Character:FindFirstChild(options.Part or "Head") or root
+
+            if hum and hum.Health > 0 and part and root
+                and not (options.Team and player.Team == LP.Team) then
+
+                local dist = (root.Position - camera.CFrame.Position).Magnitude
+
+                if dist <= options.Distance then
+                    local screen, onScreen = camera:WorldToViewportPoint(part.Position)
+                    local off = (Vector2.new(screen.X, screen.Y) - center).Magnitude
+
+                    if onScreen and off <= C.AimFOV then
+                        local visible = true
+
+                        if options.Wall then
+                            local params = RaycastParams.new()
+                            params.FilterType = Enum.RaycastFilterType.Exclude
+                            params.FilterDescendantsInstances = {LP.Character}
+
+                            local ray = workspace:Raycast(
+                                camera.CFrame.Position,
+                                part.Position - camera.CFrame.Position,
+                                params
+                            )
+
+                            visible = ray and ray.Instance:IsDescendantOf(player.Character)
+                        end
+
+                        if visible then
+                            local score
+                            if options.Priority == "Distance" then
+                                score = dist
+                            elseif options.Priority == "Health" then
+                                score = hum.Health
+                            else
+                                score = off
+                            end
+
+                            if score < bestScore then
+                                bestScore = score
+                                best = {Player = player, Part = part, Position = part.Position}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return best
+end
+
+local function TargetFromPlayer(player, options)
+    if not player or not player.Character then return nil end
+
+    local hum = player.Character:FindFirstChildOfClass("Humanoid")
+    local part = player.Character:FindFirstChild(options.Part or "Head")
+    if not hum or hum.Health <= 0 or not part then return nil end
+
+    local camera = workspace.CurrentCamera
+    if not camera then return nil end
+
+    if (part.Position - camera.CFrame.Position).Magnitude > options.Distance then
+        return nil
+    end
+
+    return {Player = player, Part = part, Position = part.Position}
+end
+
+local function Unfreeze(player)
+    local data = Frozen[player]
+    if not data then return end
+
+    if data.Humanoid and data.Humanoid.Parent then
+        data.Humanoid.WalkSpeed = data.WalkSpeed or 16
+        data.Humanoid.JumpPower = data.JumpPower or 50
+        data.Humanoid.JumpHeight = data.JumpHeight or 7.2
+        data.Humanoid.AutoRotate = true
+    end
+
+    for part in pairs(data.Parts) do
+        if part and part.Parent then
+            part.Anchored = false
+        end
+    end
+
+    Frozen[player] = nil
+end
+
+local function FreezeTarget(player)
+    if Frozen[player] or not player.Character then return end
+
+    local char = player.Character
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    local parts = {}
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            parts[part] = true
+        end
+    end
+
+    Frozen[player] = {
+        Humanoid = hum,
+        Parts = parts,
+        WalkSpeed = hum.WalkSpeed,
+        JumpPower = hum.JumpPower,
+        JumpHeight = hum.JumpHeight
+    }
+end
+
+local function RestoreWeapons(character)
+    if not C.KeepWeapons then return end
+
+    task.wait(2)
+    local backpack = LP:FindFirstChild("Backpack")
+    if not backpack or not character then return end
+
+    for _, entry in ipairs(SavedWeapons) do
+        if entry.Copy and entry.Copy.Parent then
+            local copy = entry.Copy:Clone()
+            copy.Parent = backpack
+        end
+    end
+end
+
+local function RefreshTargetList()
+    for _, child in ipairs(TargetList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            local button = Button(
+                TargetList,
+                player.DisplayName .. " (" .. player.Name .. ")",
+                "Button"
+            )
+
+            button.Size = UDim2.new(1, -12, 0, 30)
+
+            Connect(button.MouseButton1Click, function()
+                C.TargetPlayer = player.Name
+                RefreshControls()
+            end)
+        end
+    end
+end
+
+local function RefreshWeaponList()
+    for _, child in ipairs(WeaponList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+
+    local count = 0
+    local seen = {}
+
+    local function Add(name)
+        if seen[name] then return end
+        seen[name] = true
+        count += 1
+
+        local button = Button(WeaponList, name, "Button")
+        button.Size = UDim2.new(1, -12, 0, 30)
+
+        Connect(button.MouseButton1Click, function()
+            C.WeaponName = name
+            RefreshControls()
+        end)
+    end
+
+    for _, source in ipairs({
+        LP.Character,
+        LP:FindFirstChild("Backpack"),
+        StarterPack,
+        ReplicatedStorage
+    }) do
+        if source then
+            for _, child in ipairs(source:GetChildren()) do
+                if child:IsA("Tool") then Add(child.Name) end
+            end
+        end
+    end
+
+    if WeaponStatus then
+        WeaponStatus.Text = count .. " armas encontradas."
+    end
+end
+
+local function StopSpectateNow()
+    Spectating = nil
+
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    if SpectateBackup then
+        camera.CameraType = SpectateBackup.CameraType
+        camera.CameraSubject = SpectateBackup.CameraSubject
+        camera.FieldOfView = SpectateBackup.FOV
+        SpectateBackup = nil
+        return
+    end
+
+    local humanoid = GetHumanoid()
+
+    if humanoid then
+        camera.CameraType = Enum.CameraType.Custom
+        camera.CameraSubject = humanoid
+    end
 end
 
 local function RestoreNoclip()
@@ -2144,7 +2472,6 @@ local function ApplyGod(character)
     end)
 end
 
--- HITBOX
 local function RestoreHitbox()
     for part, size in pairs(HitboxOriginal) do
         if part and part.Parent then
@@ -2185,7 +2512,6 @@ local function ApplyJumpBuoys()
     end
 end
 
--- Aspecto
 local AspectValue = New("NumberValue", {
     Name = "UC4Aspect_" .. ID,
     Value = 1
@@ -2198,7 +2524,6 @@ Connect(AspectValue:GetPropertyChangedSignal("Value"), function()
     end
 end)
 
--- Radar
 local RadarFrame = New("Frame", {
     AnchorPoint = Vector2.new(0, 1),
     Position = UDim2.new(0, 14, 1, -14),
@@ -2229,7 +2554,6 @@ for index = 1, 60 do
     Corner(RadarObjects[index], 999)
 end
 
--- Water
 local function ApplyWater()
     if WaterBackup then
         for _, object in ipairs(WaterBackup) do
@@ -2251,7 +2575,6 @@ local function ApplyWater()
     end
 end
 
--- Chams
 local function UpdateChams()
     local camera = workspace.CurrentCamera
     for _, player in ipairs(Players:GetPlayers()) do
@@ -2300,7 +2623,6 @@ local function UpdateChams()
     end
 end
 
--- HP Names
 local HPNamesFolder = New("Folder", {
     Name = "UC4HPNames_" .. ID
 }, OverlayGUI)
@@ -2318,7 +2640,7 @@ local function UpdateHPNames()
         if player ~= LP and hum and hum.Health > 0 and head then
             local pos = camera:WorldToViewportPoint(head.Position + Vector3.new(0, 2.5, 0))
             if pos.Z > 0 then
-                local label = New("TextLabel", {
+                New("TextLabel", {
                     Position = UDim2.fromOffset(pos.X - 60, pos.Y - 30),
                     Size = UDim2.fromOffset(120, 20),
                     BackgroundTransparency = 1,
@@ -2335,7 +2657,6 @@ local function UpdateHPNames()
     end
 end
 
--- ESP
 local function RemoveESP(player)
     local data = ESPObjects[player]
 
@@ -4767,7 +5088,7 @@ Connect(RS.Heartbeat, function(delta)
 
             camera.CameraSubject = targetHumanoid
         elseif camera then
-            Spectating = nil
+            StopSpectateNow()
 
             if humanoid then
                 camera.CameraSubject = humanoid
@@ -4804,14 +5125,57 @@ Connect(Players.PlayerRemoving, function(player)
     Unfreeze(player)
 
     if Spectating == player then
-        Spectating = nil
-        local camera = workspace.CurrentCamera
-        local humanoid = GetHumanoid()
-
-        if camera and humanoid then
-            camera.CameraSubject = humanoid
-        end
+        StopSpectateNow()
     end
+end)
+
+Connect(SpectatePlayer.MouseButton1Click, function()
+    local player = FindPlayer(C.TargetPlayer)
+
+    if not player or not player.Character then
+        Notify("Jugador no valido.", true)
+        return
+    end
+
+    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid then
+        Notify("Sin humanoid.", true)
+        return
+    end
+
+    local camera = workspace.CurrentCamera
+
+    if not camera then
+        return
+    end
+
+    if States.Freecam then
+        SetFeature("Freecam", false)
+    end
+
+    if not SpectateBackup then
+        SpectateBackup = {
+            CameraType = camera.CameraType,
+            CameraSubject = camera.CameraSubject,
+            FOV = camera.FieldOfView
+        }
+    end
+
+    Spectating = player
+    camera.CameraType = Enum.CameraType.Custom
+    camera.CameraSubject = humanoid
+    Notify("Espectando: " .. player.Name, false)
+end)
+
+Connect(StopSpectate.MouseButton1Click, function()
+    if not Spectating then
+        Notify("No estas espectando a nadie.", true)
+        return
+    end
+
+    StopSpectateNow()
+    Notify("Especteo detenido.", false)
 end)
 
 Connect(UIS.InputBegan, function(input, processed)
@@ -4981,7 +5345,10 @@ Connect(LP.CharacterAdded, function(character)
     LastSafe = nil
     Candidate = nil
     AimPlayer = nil
-    Spectating = nil
+
+    if Spectating then
+        StopSpectateNow()
+    end
 
     StopFly()
     RestoreNoclip()
@@ -5073,6 +5440,7 @@ local function Shutdown()
     end
 
     Spectating = nil
+    SpectateBackup = nil
 
     for player in pairs(Frozen) do
         Unfreeze(player)
@@ -5203,13 +5571,13 @@ do
     end
 end
 
-RefreshTargetList()
-RefreshWeaponList()
-RefreshSavedSkinList()
-RefreshConfigs()
-RefreshControls()
-RefreshAppearance()
-SelectTab("MOVIMIENTO")
+pcall(RefreshTargetList)
+pcall(RefreshWeaponList)
+pcall(RefreshSavedSkinList)
+pcall(RefreshConfigs)
+pcall(RefreshControls)
+pcall(RefreshAppearance)
+pcall(SelectTab, "MOVIMIENTO")
 
 task.spawn(function()
     while Alive do
@@ -5221,7 +5589,7 @@ end)
 
 task.delay(1, function()
     if Alive then
-        RefreshWeaponList()
+        pcall(RefreshWeaponList)
     end
 end)
 

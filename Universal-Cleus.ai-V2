@@ -6,9 +6,6 @@ local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPack = game:GetService("StarterPack")
-local TweenService = game:GetService("TweenService")
-local ProximityPromptService = game:GetService("ProximityPromptService")
-local Debris = game:GetService("Debris")
 
 local LP = Players.LocalPlayer
 local PG = LP:WaitForChild("PlayerGui")
@@ -104,24 +101,6 @@ local C = {
     ESPFill = "Rojo",
     ESPName = "Verde",
 
-    ESPSkeleton = false,
-    ESPSkeletonColor = "Blanco",
-    ESPSkeletonThickness = 1.5,
-    ESPTracer = false,
-    ESPTracerColor = "Rosa",
-    ESPTracerOrigin = "Abajo",
-    ESPBox = false,
-    ESPBoxColor = "Amarillo",
-    ESPBoxFill = true,
-    ESPChams = false,
-    ESPChamsColor = "Morado",
-    ESPArrow = false,
-    ESPArrowColor = "Naranja",
-    ESPDot = false,
-    ESPDotSize = 6,
-    ESPDotColor = "Rojo",
-    ESPOffscreen = false,
-
     Overlay = true,
     OverlayMode = "Siempre",
     OverlayColor = "Blanco",
@@ -159,7 +138,6 @@ local C = {
     HealthRestoreDelay = 0.08,
     SmoothSpeed = true,
     AntiCheatMovement = true,
-    GodModeTier = "Fuerte",
 
     SkinTarget = "",
     SkinName = "",
@@ -181,8 +159,7 @@ local C = {
     BackgroundImage = "",
     HeaderImage = "",
     CornerImage = "",
-    ImageTransparency = 0.78,
-    SearchQuery = ""
+    ImageTransparency = 0.78
 }
 
 local Palette = {
@@ -250,7 +227,7 @@ local Themes = {
         {29,15,27},{45,23,40},{61,29,48},{87,35,52},{87,45,61},{72,36,53},
         {255,125,85},{70,190,125},{255,190,65},{240,75,100},
         {255,235,225},{205,155,160},{255,105,105},
-        "SOL = HORIZONTE = ATARDECER", 18, 2),
+        "SOL === HORIZONTE === ATARDECER", 18, 2),
 
     Theme("Neon",
         {18,8,29},{31,16,48},{45,22,66},{66,23,86},{70,35,91},{55,27,74},
@@ -286,7 +263,7 @@ local Themes = {
         {25,14,20},{42,23,29},{58,31,38},{89,39,22},{77,40,42},{55,31,35},
         {255,135,25},{80,190,105},{240,180,45},{220,55,70},
         {255,235,215},{195,150,135},{170,65,235},
-        "CALABAZA / MURCIELAGO / HALLOWEEN", 20, 3),
+        "CALABAZAS / MURCIELAGOS / HALLOWEEN", 20, 3),
 
     Theme("Galaxia",
         {8,7,24},{17,14,42},{27,22,58},{39,25,79},{48,34,78},{36,27,62},
@@ -337,7 +314,7 @@ local Themes = {
         "01001000 01000001 01000011 01001011", 0, 2)
 }
 
--- 43 TEMAS EXTRA NUEVOS (paleta HSV generada)
+-- 43 TEMAS EXTRA
 local ExtraThemeSpecs = {
     {"Obsidiana", 0.70, 0.60, 0.55, "OBSIDIANA ## PIEDRA ##"},
     {"Cobalto", 0.61, 0.95, 1.00, "COBALTO :: AZUL :: COBALTO"},
@@ -389,6 +366,7 @@ for index, spec in ipairs(ExtraThemeSpecs) do
         spec[1], spec[2], spec[3], spec[4], spec[5]
 
     local accent = Color3.fromHSV(hue, saturation, brightness)
+
     local secondary = Color3.fromHSV(
         (hue + 0.11) % 1,
         math.max(0.35, saturation * 0.85),
@@ -398,19 +376,35 @@ for index, spec in ipairs(ExtraThemeSpecs) do
     Themes[#Themes + 1] = {
         Name = name,
         Background = Color3.fromHSV(
-            hue, math.min(0.8, saturation * 0.7),
+            hue,
+            math.min(0.8, saturation * 0.7),
             0.045 + (index % 3) * 0.008
         ),
         Panel = Color3.fromHSV(
-            hue, math.min(0.75, saturation * 0.65),
+            hue,
+            math.min(0.75, saturation * 0.65),
             0.085 + (index % 2) * 0.015
         ),
         Panel2 = Color3.fromHSV(
-            (hue + 0.015) % 1, math.min(0.75, saturation * 0.65), 0.125
+            (hue + 0.015) % 1,
+            math.min(0.75, saturation * 0.65),
+            0.125
         ),
-        Top = Color3.fromHSV(hue, math.min(0.85, saturation * 0.8), 0.18),
-        Button = Color3.fromHSV(hue, math.min(0.7, saturation * 0.55), 0.21),
-        Input = Color3.fromHSV(hue, math.min(0.75, saturation * 0.65), 0.14),
+        Top = Color3.fromHSV(
+            hue,
+            math.min(0.85, saturation * 0.8),
+            0.18
+        ),
+        Button = Color3.fromHSV(
+            hue,
+            math.min(0.7, saturation * 0.55),
+            0.21
+        ),
+        Input = Color3.fromHSV(
+            hue,
+            math.min(0.75, saturation * 0.65),
+            0.14
+        ),
         Accent = accent,
         Good = Color3.fromRGB(55, 205, 125),
         Warn = Color3.fromRGB(245, 175, 55),
@@ -432,9 +426,11 @@ end
 
 local function New(class, properties, parent)
     local object = Instance.new(class)
+
     for property, value in pairs(properties or {}) do
         object[property] = value
     end
+
     object.Parent = parent
     return object
 end
@@ -451,6 +447,7 @@ local function ColorIndex(name)
             return index
         end
     end
+
     return 1
 end
 
@@ -462,6 +459,7 @@ local function TC(key)
     if key == "Accent" and C.Accent > 0 then
         return Palette[C.Accent][2]
     end
+
     return Themes[C.Theme][key]
 end
 
@@ -507,8 +505,10 @@ local function Label(parent, text, height)
 end
 
 local UIParent = PG
+
 if type(gethui) == "function" then
     local ok, result = pcall(gethui)
+
     if ok and result then
         UIParent = result
     end
@@ -530,7 +530,7 @@ local OverlayGUI = New("ScreenGui", {
 
 local Main = Panel("Frame", {
     Position = UDim2.fromOffset(40, 25),
-    Size = UDim2.fromOffset(820, 660),
+    Size = UDim2.fromOffset(800, 650),
     BorderSizePixel = 0
 }, GUI, "Background")
 
@@ -540,9 +540,12 @@ local MainStroke = New("UIStroke", {
     Thickness = 2,
     Transparency = 0.05
 }, Main)
+
 Paint(MainStroke, "Color", "Border")
 
-local ScaleObject = New("UIScale", {Scale = C.UIScale}, Main)
+local ScaleObject = New("UIScale", {
+    Scale = C.UIScale
+}, Main)
 
 local MainGradient = New("UIGradient", {
     Rotation = 125,
@@ -553,9 +556,10 @@ local MainGradient = New("UIGradient", {
 }, Main)
 
 local Top = Panel("Frame", {
-    Size = UDim2.new(1, 0, 0, 62),
+    Size = UDim2.new(1, 0, 0, 58),
     BorderSizePixel = 0
 }, Main, "Top")
+
 Corner(Top, 14)
 
 local TopGradient = New("UIGradient", {
@@ -564,6 +568,19 @@ local TopGradient = New("UIGradient", {
         ColorSequenceKeypoint.new(1, Color3.fromRGB(145, 145, 145))
     })
 }, Top)
+
+local Decoration = New("TextLabel", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Text = "",
+    TextTransparency = 0.76,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 16,
+    TextWrapped = true,
+    ZIndex = 1
+}, Top)
+
+Paint(Decoration, "TextColor3", "Accent")
 
 local Title = New("TextLabel", {
     Position = UDim2.fromOffset(16, 5),
@@ -575,6 +592,7 @@ local Title = New("TextLabel", {
     TextSize = 17,
     ZIndex = 3
 }, Top)
+
 Paint(Title, "TextColor3", "Text")
 
 local Status = New("TextLabel", {
@@ -587,15 +605,16 @@ local Status = New("TextLabel", {
     TextSize = 11,
     ZIndex = 3
 }, Top)
+
 Paint(Status, "TextColor3", "Muted")
 
 local Minimize = Button(Top, "-", "Button")
-Minimize.Position = UDim2.new(1, -84, 0, 14)
+Minimize.Position = UDim2.new(1, -84, 0, 12)
 Minimize.Size = UDim2.fromOffset(32, 32)
 Minimize.ZIndex = 4
 
 local Close = Button(Top, "X", "Danger")
-Close.Position = UDim2.new(1, -43, 0, 14)
+Close.Position = UDim2.new(1, -43, 0, 12)
 Close.Size = UDim2.fromOffset(32, 32)
 Close.ZIndex = 4
 
@@ -605,40 +624,9 @@ Panel("Frame", {
     BorderSizePixel = 0
 }, Top, "Accent")
 
--- BUSQUEDA
-local SearchBar = Panel("Frame", {
-    Position = UDim2.fromOffset(162, 70),
-    Size = UDim2.fromOffset(626, 32),
-    BorderSizePixel = 0
-}, Main, "Panel")
-
-Corner(SearchBar, 6)
-
-local SearchIcon = New("TextLabel", {
-    Size = UDim2.fromOffset(28, 32),
-    BackgroundTransparency = 1,
-    Text = "?",
-    Font = Enum.Font.GothamBlack,
-    TextSize = 14
-}, SearchBar)
-Paint(SearchIcon, "TextColor3", "Accent")
-
-local SearchBox = New("TextBox", {
-    Position = UDim2.fromOffset(28, 0),
-    Size = UDim2.new(1, -32, 1, 0),
-    BackgroundTransparency = 1,
-    PlaceholderText = "Buscar funcion (aim, esp, fly, skin...)",
-    Text = "",
-    Font = Enum.Font.Gotham,
-    TextSize = 12,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    ClearTextOnFocus = false
-}, SearchBar)
-Paint(SearchBox, "TextColor3", "Text")
-
 local TabBar = Panel("ScrollingFrame", {
-    Position = UDim2.fromOffset(10, 70),
-    Size = UDim2.fromOffset(144, 580),
+    Position = UDim2.fromOffset(10, 68),
+    Size = UDim2.fromOffset(142, 570),
     BorderSizePixel = 0,
     CanvasSize = UDim2.new(),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -660,8 +648,8 @@ New("UIPadding", {
 }, TabBar)
 
 local Content = New("Frame", {
-    Position = UDim2.fromOffset(162, 108),
-    Size = UDim2.fromOffset(646, 542),
+    Position = UDim2.fromOffset(162, 68),
+    Size = UDim2.fromOffset(626, 570),
     BackgroundTransparency = 1
 }, Main)
 
@@ -676,6 +664,7 @@ local Watermark = New("TextLabel", {
     TextSize = 11,
     TextTransparency = 0.65
 }, Main)
+
 Paint(Watermark, "TextColor3", "Accent")
 
 local NotifyToken = 0
@@ -689,7 +678,7 @@ local function Notify(text, isError)
 
     task.delay(4, function()
         if Alive and token == NotifyToken then
-            Status.Text = "UC4 listo | Net.send disponible | Adapter: " .. (next(Adapter) and "si" or "no")
+            Status.Text = "BlockSpin: respawn conectado | resto depende del adaptador"
             Status.TextColor3 = TC("Muted")
         end
     end)
@@ -701,6 +690,7 @@ local CurrentTab = "MOVIMIENTO"
 
 local function SelectTab(name)
     CurrentTab = name
+
     for tabName, root in pairs(Tabs) do
         root.Visible = tabName == name
         TabButtons[tabName].BackgroundColor3 =
@@ -829,7 +819,6 @@ local SilentPage = CombatTab("Silent y Magic")
 local WeaponPage = CombatTab("Armas")
 
 local ESPPage = VisualTab("ESP")
-local ExtrasPage = VisualTab("ESP Extras")
 local EffectsPage = VisualTab("Efectos")
 local CameraPage = VisualTab("Camara")
 
@@ -838,7 +827,6 @@ local TeleportPage = WorldTab("Teletransporte")
 
 local MoneyPage = EconomyTab("Dinero")
 local CratePage = EconomyTab("Cajas")
-local ShopPage = EconomyTab("Tienda")
 
 local CopySkinPage = SkinsTab("Copiar")
 local EditSkinPage = SkinsTab("Editor")
@@ -856,6 +844,7 @@ local SetFeature
 
 local function SyncFeature(name)
     local feature = Features[name]
+
     if not feature then
         return
     end
@@ -863,13 +852,12 @@ local function SyncFeature(name)
     feature.Toggle.Text = States[name] and "ON" or "OFF"
     feature.Toggle.BackgroundColor3 =
         States[name] and TC("Good") or TC("Button")
+
     feature.Key.Text = Binds[name] and Binds[name].Name or "Sin tecla"
     feature.Mode.Text = Modes[name] == "Hold" and "Mantener" or "Alternar"
     feature.Mode.BackgroundColor3 =
         Modes[name] == "Hold" and TC("Warn") or TC("Accent")
 end
-
-local FeatureRows = {}
 
 local function Feature(parent, name, key, mode)
     table.insert(FeatureOrder, name)
@@ -882,6 +870,7 @@ local function Feature(parent, name, key, mode)
         Size = UDim2.new(1, -4, 0, 66),
         BorderSizePixel = 0
     }, parent, "Panel2")
+
     Corner(row)
 
     local label = New("TextLabel", {
@@ -893,6 +882,7 @@ local function Feature(parent, name, key, mode)
         Font = Enum.Font.GothamBold,
         TextSize = 13
     }, row)
+
     Paint(label, "TextColor3", "Text")
 
     local toggle = Button(row, "OFF", "Button")
@@ -911,8 +901,11 @@ local function Feature(parent, name, key, mode)
     modeButton.Position = UDim2.fromOffset(220, 35)
     modeButton.Size = UDim2.new(1, -230, 0, 25)
 
-    Features[name] = {Toggle = toggle, Key = bind, Mode = modeButton}
-    table.insert(FeatureRows, {Name = name, Row = row, Parent = parent})
+    Features[name] = {
+        Toggle = toggle,
+        Key = bind,
+        Mode = modeButton
+    }
 
     SyncFeature(name)
 
@@ -966,6 +959,7 @@ local function Number(parent, key, text, minimum, maximum, step)
         Size = UDim2.new(1, -4, 0, 60),
         BorderSizePixel = 0
     }, parent, "Panel")
+
     Corner(row)
 
     local label = New("TextLabel", {
@@ -977,6 +971,7 @@ local function Number(parent, key, text, minimum, maximum, step)
         Font = Enum.Font.Gotham,
         TextSize = 12
     }, row)
+
     Paint(label, "TextColor3", "Text")
 
     local valueLabel = New("TextLabel", {
@@ -987,6 +982,7 @@ local function Number(parent, key, text, minimum, maximum, step)
         Font = Enum.Font.GothamBold,
         TextSize = 12
     }, row)
+
     Paint(valueLabel, "TextColor3", "Accent")
 
     local track = Panel("TextButton", {
@@ -996,9 +992,13 @@ local function Number(parent, key, text, minimum, maximum, step)
         AutoButtonColor = false,
         BorderSizePixel = 0
     }, row, "Input")
+
     Corner(track, 5)
 
-    local fill = Panel("Frame", {BorderSizePixel = 0}, track, "Accent")
+    local fill = Panel("Frame", {
+        BorderSizePixel = 0
+    }, track, "Accent")
+
     Corner(fill, 5)
 
     local knob = Panel("Frame", {
@@ -1006,6 +1006,7 @@ local function Number(parent, key, text, minimum, maximum, step)
         Size = UDim2.fromOffset(18, 18),
         BorderSizePixel = 0
     }, track, "Accent")
+
     Corner(knob, 10)
 
     local dragging = false
@@ -1013,8 +1014,11 @@ local function Number(parent, key, text, minimum, maximum, step)
 
     local function Render()
         local alpha = math.clamp(
-            (C[key] - minimum) / (maximum - minimum), 0, 1
+            (C[key] - minimum) / (maximum - minimum),
+            0,
+            1
         )
+
         valueLabel.Text = string.format(format, C[key])
         fill.Size = UDim2.new(alpha, 0, 1, 0)
         knob.Position = UDim2.new(alpha, 0, 0.5, 0)
@@ -1025,6 +1029,7 @@ local function Number(parent, key, text, minimum, maximum, step)
         value = minimum + math.floor(
             (value - minimum) / step + 0.5
         ) * step
+
         C[key] = math.clamp(value, minimum, maximum)
         Render()
     end
@@ -1036,8 +1041,10 @@ local function Number(parent, key, text, minimum, maximum, step)
 
         local alpha = math.clamp(
             (x - track.AbsolutePosition.X) / track.AbsoluteSize.X,
-            0, 1
+            0,
+            1
         )
+
         Apply(minimum + (maximum - minimum) * alpha)
     end
 
@@ -1095,12 +1102,14 @@ local function Choice(parent, key, text, choices)
 
     Connect(button.MouseButton1Click, function()
         local current = 1
+
         for index, value in ipairs(choices) do
             if value == C[key] then
                 current = index
                 break
             end
         end
+
         C[key] = choices[current % #choices + 1]
         Render()
     end)
@@ -1115,7 +1124,9 @@ local function ColorControl(parent, key, text)
     local function Render()
         local color = PaletteColor(C[key])
         local brightness =
-            color.R * 0.299 + color.G * 0.587 + color.B * 0.114
+            color.R * 0.299
+            + color.G * 0.587
+            + color.B * 0.114
 
         button.Text = text .. ": " .. C[key]
         button.BackgroundColor3 = color
@@ -1138,6 +1149,7 @@ local function TextControl(parent, key, text, placeholder)
         Size = UDim2.new(1, -4, 0, 43),
         BorderSizePixel = 0
     }, parent, "Panel")
+
     Corner(row)
 
     local label = New("TextLabel", {
@@ -1149,6 +1161,7 @@ local function TextControl(parent, key, text, placeholder)
         Font = Enum.Font.Gotham,
         TextSize = 11
     }, row)
+
     Paint(label, "TextColor3", "Muted")
 
     local box = Panel("TextBox", {
@@ -1161,6 +1174,7 @@ local function TextControl(parent, key, text, placeholder)
         BorderSizePixel = 0,
         ClearTextOnFocus = false
     }, row, "Input")
+
     Paint(box, "TextColor3", "Text")
 
     Connect(box.FocusLost, function()
@@ -1180,86 +1194,50 @@ end
 
 local function AdapterCall(names, ...)
     local arguments = {...}
+
     for _, name in ipairs(names) do
         if type(Adapter[name]) == "function" then
             local ok, result, message = pcall(Adapter[name], unpack(arguments))
+
             if not ok then
                 return false, tostring(result)
             end
+
             if result == false then
-                return false, message or "adaptador rechazo"
+                return false, message or "El adaptador rechazo la accion."
             end
+
             return true, message
         end
     end
-    return false, "sin adaptador"
+
+    return false, "No hay adaptador configurado para esta accion."
 end
 
--- NET
-local Net
-local NetKeys = {}
+local BlockSpinNet
 
 pcall(function()
-    local modules = ReplicatedStorage:WaitForChild("Modules", 5)
-    local core = modules and modules:WaitForChild("Core", 5)
-    local netModule = core and core:WaitForChild("Net", 5)
-    if netModule then
-        Net = require(netModule)
-        if type(Net) == "table" then
-            for key in pairs(Net) do
-                if type(key) == "string" then
-                    table.insert(NetKeys, key)
-                end
-            end
-        end
-    end
+    BlockSpinNet = require(
+        ReplicatedStorage
+            :WaitForChild("Modules")
+            :WaitForChild("Core")
+            :WaitForChild("Net")
+    )
 end)
 
-if type(Net) == "table" and type(Net.send) == "function" then
+if type(BlockSpinNet) == "table"
+    and type(BlockSpinNet.send) == "function" then
+
     Adapter.ReviveSelf = function(player)
         if player ~= LP then
-            return false, "solo jugador local"
-        end
-        Net.send("request_respawn")
-        return true
-    end
-
-    Adapter.GiveWeapon = function(name)
-        if type(name) ~= "string" or name == "" then
-            return false, "nombre vacio"
+            return false, "Este adaptador solo reaparece al jugador local."
         end
 
-        for _, action in ipairs({
-            "buy_weapon", "buy_item", "equip_weapon", "grant_weapon"
-        }) do
-            pcall(Net.send, action, name, 1)
-        end
-
-        return true
-    end
-
-    Adapter.SetMoney = function(amount)
-        amount = tonumber(amount) or 0
-
-        for _, action in ipairs({
-            "atm_deposit", "atm_withdraw",
-            "give_money", "set_money", "add_money", "grant_money"
-        }) do
-            pcall(Net.send, action, amount)
-        end
-
-        return true
-    end
-
-    Adapter.OpenCrate = function(name)
-        pcall(Net.send, "open_crate", name)
-        pcall(Net.send, "crate_open", name)
-        pcall(Net.send, "unlock_crate", name)
+        BlockSpinNet.send("request_respawn")
         return true
     end
 end
 
--- UTILIDADES
 local function FindPlayer(query)
     query = tostring(query or ""):lower()
     query = query:gsub("^%s+", ""):gsub("%s+$", "")
@@ -1269,13 +1247,16 @@ local function FindPlayer(query)
     end
 
     local partial
+
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
             local name = player.Name:lower()
             local display = player.DisplayName:lower()
+
             if name == query or display == query then
                 return player
             end
+
             if not partial and (
                 name:find(query, 1, true)
                 or display:find(query, 1, true)
@@ -1284,6 +1265,7 @@ local function FindPlayer(query)
             end
         end
     end
+
     return partial
 end
 
@@ -1297,6 +1279,7 @@ local function MoveRoot(root, cframe)
     if not root then
         return
     end
+
     root.CFrame = cframe
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
@@ -1304,9 +1287,13 @@ end
 
 local function WaitTime(base, minimum)
     base = math.max(base, minimum or 0.01)
+
     if C.LegitMode then
-        return base * (1 + (math.random() * 2 - 1) * C.HumanJitter)
+        return base * (
+            1 + (math.random() * 2 - 1) * C.HumanJitter
+        )
     end
+
     return base
 end
 
@@ -1320,14 +1307,17 @@ local function DeepCopy(value)
     if type(value) ~= "table" then
         return value
     end
+
     local result = {}
+
     for key, entry in pairs(value) do
         result[key] = DeepCopy(entry)
     end
+
     return result
 end
 
--- FEATURES
+-- MOVIMIENTO
 Feature(MovePage, "Fly", "F", "Toggle")
 Feature(MovePage, "Noclip", "N", "Toggle")
 Feature(MovePage, "Speed", "X", "Toggle")
@@ -1346,28 +1336,41 @@ Number(FreecamPage, "FreecamBoost", "Multiplicador Shift", 1, 8)
 Number(FreecamPage, "FreecamAcceleration", "Aceleracion", 1, 30)
 Number(FreecamPage, "FreecamSensitivity", "Sensibilidad", 0.02, 0.6)
 Number(FreecamPage, "FreecamFOV", "FOV", 30, 120)
-Bool(FreecamPage, "FreecamFreeze", "Inmovilizar cuerpo")
+Bool(FreecamPage, "FreecamFreeze", "Inmovilizar el cuerpo")
 
+Label(
+    FreecamPage,
+    "WASD mueve la camara. Espacio sube, Ctrl baja, Shift acelera y el boton derecho gira.",
+    42
+)
+
+-- YO
 Feature(SelfPage, "Godmode", "G", "Toggle")
 Feature(SelfPage, "Anti Void", nil, "Toggle")
 Feature(SelfPage, "Anti AFK", nil, "Toggle")
 
-Choice(SelfPage, "GodModeTier", "Nivel God", {"Debil", "Fuerte", "Ultra"})
-
-local HealSelf = Button(SelfPage, "Curarme vida", "Good")
-local ShieldSelf = Button(SelfPage, "Curarme escudo", "Accent")
+local HealSelf = Button(SelfPage, "Curarme toda la vida", "Good")
+local ShieldSelf = Button(SelfPage, "Curarme todo el escudo", "Accent")
 local ReviveSelf = Button(SelfPage, "Revivirme", "Warn")
 local SuicideSelf = Button(SelfPage, "Suicidarme", "Danger")
 
-Number(SelfPage, "VoidHeight", "Altura Anti Void", -1000, -20)
-Number(SelfPage, "HealthRestoreDelay", "Intervalo restaurar God", 0.01, 1)
-Bool(SelfPage, "LegitMode", "Tiempos variables")
-Number(SelfPage, "HumanJitter", "Variacion tiempos", 0, 0.6)
+Number(SelfPage, "VoidHeight", "Altura de Anti Void", -1000, -20)
+Number(SelfPage, "HealthRestoreDelay", "Intervalo de recuperacion God", 0.01, 1)
+Bool(SelfPage, "LegitMode", "Modo prudente y tiempos variables")
+Number(SelfPage, "HumanJitter", "Variacion humana de tiempos", 0, 0.6)
 
-TextControl(OtherPage, "TargetPlayer", "Jugador objetivo", "Nombre")
-local ReviveOther = Button(OtherPage, "Revivirle", "Good")
-local KillOther = Button(OtherPage, "Matarle", "Danger")
-local RefreshTargets = Button(OtherPage, "Actualizar lista", "Button")
+Label(
+    SelfPage,
+    "Godmode restaura vida localmente. El servidor conserva la autoridad y puede revertirlo.",
+    45
+)
+
+-- OTRO PLAYER
+TextControl(OtherPage, "TargetPlayer", "Jugador objetivo", "Nombre exacto o parcial")
+
+local ReviveOther = Button(OtherPage, "Revivirle a el", "Good")
+local KillOther = Button(OtherPage, "Matarle a el", "Danger")
+local RefreshTargets = Button(OtherPage, "Actualizar jugadores", "Button")
 
 local TargetList = New("ScrollingFrame", {
     Size = UDim2.new(1, -4, 0, 300),
@@ -1376,6 +1379,7 @@ local TargetList = New("ScrollingFrame", {
     ScrollBarThickness = 4,
     BorderSizePixel = 0
 }, OtherPage)
+
 Paint(TargetList, "BackgroundColor3", "Panel")
 Corner(TargetList)
 
@@ -1384,34 +1388,44 @@ New("UIListLayout", {
     SortOrder = Enum.SortOrder.Name
 }, TargetList)
 
-TextControl(InteractionPage, "TargetPlayer", "Jugador objetivo", "Nombre")
+New("UIPadding", {
+    PaddingTop = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 6),
+    PaddingRight = UDim.new(0, 6),
+    PaddingBottom = UDim.new(0, 6)
+}, TargetList)
+
+-- INTERACCION
+TextControl(InteractionPage, "TargetPlayer", "Jugador objetivo", "Nombre exacto o parcial")
+
 local GoPlayer = Button(InteractionPage, "Ir al jugador", "Accent")
-local BringPlayer = Button(InteractionPage, "Traer jugador local", "Warn")
-local FreezePlayer = Button(InteractionPage, "Congelar", "Accent")
-local UnfreezePlayer = Button(InteractionPage, "Descongelar", "Good")
-local UnfreezeAll = Button(InteractionPage, "Descongelar todos", "Danger")
-local SpectatePlayer = Button(InteractionPage, "Espectar", "Button")
+local BringPlayer = Button(InteractionPage, "Traer jugador solo localmente", "Warn")
+local FreezePlayer = Button(InteractionPage, "Congelar jugador local", "Accent")
+local UnfreezePlayer = Button(InteractionPage, "Descongelar jugador", "Good")
+local UnfreezeAll = Button(InteractionPage, "Descongelar a todos", "Danger")
+local SpectatePlayer = Button(InteractionPage, "Espectar objetivo", "Button")
 local StopSpectate = Button(InteractionPage, "Dejar de espectar", "Button")
 
+-- COMBATE
 Feature(AimPage, "Aimbot", "V", "Hold")
 Number(AimPage, "AimFOV", "Radio FOV", 10, 1000)
 Number(AimPage, "AimSmooth", "Suavizado", 0.1, 30)
 Number(AimPage, "AimDistance", "Distancia", 50, 10000)
 Number(AimPage, "AimPrediction", "Prediccion", 0, 2)
 Number(AimPage, "AimReaction", "Reaccion", 0, 2)
-Number(AimPage, "AimMaxTurn", "Giro maximo", 30, 5000)
+Number(AimPage, "AimMaxTurn", "Giro maximo por segundo", 30, 5000)
 Choice(AimPage, "AimPart", "Punto de mira", {"Head", "Hips", "Feet"})
 Choice(AimPage, "AimPriority", "Prioridad", {"FOV", "Distance", "Health"})
 Bool(AimPage, "AimTeam", "Ignorar companeros")
 Bool(AimPage, "AimWall", "Comprobar paredes")
-Bool(AimPage, "AimSticky", "Objetivo pegajoso")
+Bool(AimPage, "AimSticky", "Conservar objetivo")
 
 Feature(TriggerPage, "Triggerbot", "T", "Toggle")
 Feature(TriggerPage, "Rapid Fire", "R", "Hold")
 Number(TriggerPage, "TriggerInterval", "Intervalo Trigger", 0.02, 3)
 Number(TriggerPage, "TriggerDelay", "Retraso Trigger", 0, 2)
 Number(TriggerPage, "TriggerDistance", "Distancia Trigger", 50, 10000)
-Number(TriggerPage, "RapidInterval", "Intervalo Rapid", 0.01, 3)
+Number(TriggerPage, "RapidInterval", "Intervalo Rapid Fire", 0.01, 3)
 Bool(TriggerPage, "TriggerTeam", "Ignorar companeros")
 Bool(TriggerPage, "TriggerRequireMouse", "Exigir boton izquierdo")
 
@@ -1423,23 +1437,30 @@ Number(SilentPage, "SilentChance", "Probabilidad", 1, 100)
 Choice(SilentPage, "SilentPart", "Parte objetivo", {"Head", "Hips"})
 Bool(SilentPage, "SilentTeam", "Ignorar companeros")
 
+Label(
+    SilentPage,
+    "Cubre Mouse.Hit, Mouse.Target y Workspace:Raycast. Otros proyectiles necesitan adaptador.",
+    42
+)
+
 Feature(WeaponPage, "No Recoil", nil, "Toggle")
 Feature(WeaponPage, "No Bullet Drop", nil, "Toggle")
-TextControl(WeaponPage, "WeaponName", "Nombre arma", "Exacto o parcial")
+TextControl(WeaponPage, "WeaponName", "Nombre del arma", "Exacto o parcial")
 Bool(WeaponPage, "KeepWeapons", "Reponer armas al reaparecer")
 
-local GiveAdapterWeapon = Button(WeaponPage, "Dar arma (intenta servidor)", "Accent")
-local CloneWeapon = Button(WeaponPage, "Copiar arma del mundo", "Warn")
+local GiveAdapterWeapon = Button(WeaponPage, "Dar arma mediante adaptador", "Accent")
+local CloneWeapon = Button(WeaponPage, "Copiar arma al Backpack", "Warn")
 local RefreshWeapons = Button(WeaponPage, "Actualizar armas", "Button")
 local WeaponStatus = Label(WeaponPage, "Buscando armas...", 24)
 
 local WeaponList = New("ScrollingFrame", {
-    Size = UDim2.new(1, -4, 0, 260),
+    Size = UDim2.new(1, -4, 0, 270),
     CanvasSize = UDim2.new(),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollBarThickness = 4,
     BorderSizePixel = 0
 }, WeaponPage)
+
 Paint(WeaponList, "BackgroundColor3", "Panel")
 Corner(WeaponList)
 
@@ -1448,60 +1469,61 @@ New("UIListLayout", {
     SortOrder = Enum.SortOrder.Name
 }, WeaponList)
 
+New("UIPadding", {
+    PaddingTop = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 6),
+    PaddingRight = UDim.new(0, 6),
+    PaddingBottom = UDim.new(0, 6)
+}, WeaponList)
+
+Label(
+    WeaponPage,
+    "La copia local no equivale a un arma real del inventario del servidor.",
+    42
+)
+
 -- ESP
 Feature(ESPPage, "ESP", "E", "Toggle")
 Number(ESPPage, "ESPDistance", "Distancia ESP", 50, 10000)
-Number(ESPPage, "ESPNameSize", "Tamaño nombre", 8, 40)
-Bool(ESPPage, "ESPShowName", "Nombre")
-Bool(ESPPage, "ESPShowDistance", "Distancia")
-Bool(ESPPage, "ESPShowHealth", "Barra vida")
-Bool(ESPPage, "ESPShowShield", "Barra escudo")
-Bool(ESPPage, "ESPShowWeapon", "Icono arma")
+Number(ESPPage, "ESPNameSize", "Tamaño del nombre", 8, 40)
+
+Bool(ESPPage, "ESPShowName", "Mostrar nombre")
+Bool(ESPPage, "ESPShowDistance", "Mostrar distancia")
+Bool(ESPPage, "ESPShowHealth", "Mostrar barra de vida")
+Bool(ESPPage, "ESPShowShield", "Mostrar barra de escudo")
+Bool(ESPPage, "ESPShowWeapon", "Mostrar dibujo del arma")
+
 Number(ESPPage, "ESPHealthWidth", "Vida: ancho", 2, 25)
 Number(ESPPage, "ESPHealthHeight", "Vida: altura", 20, 220)
 ColorControl(ESPPage, "ESPHealthColor", "Vida: color")
+
 Number(ESPPage, "ESPShieldWidth", "Escudo: ancho", 2, 25)
 Number(ESPPage, "ESPShieldHeight", "Escudo: altura", 20, 220)
 ColorControl(ESPPage, "ESPShieldColor", "Escudo: color")
+
 Number(ESPPage, "ESPWeaponWidth", "Arma: ancho", 16, 120)
 Number(ESPPage, "ESPWeaponHeight", "Arma: altura", 8, 60)
 ColorControl(ESPPage, "ESPWeaponColor", "Arma: color")
-ColorControl(ESPPage, "ESPFill", "Chams color")
-ColorControl(ESPPage, "ESPName", "Texto color")
 
-Bool(ExtrasPage, "ESPSkeleton", "Skeleton (huesos)")
-Number(ExtrasPage, "ESPSkeletonThickness", "Grosor huesos", 0.5, 6)
-ColorControl(ExtrasPage, "ESPSkeletonColor", "Color huesos")
-Bool(ExtrasPage, "ESPTracer", "Tracers (lineas)")
-Choice(ExtrasPage, "ESPTracerOrigin", "Origen tracer", {"Abajo", "Centro"})
-ColorControl(ExtrasPage, "ESPTracerColor", "Color tracer")
-Bool(ExtrasPage, "ESPBox", "Caja 2D")
-Bool(ExtrasPage, "ESPBoxFill", "Relleno caja")
-ColorControl(ExtrasPage, "ESPBoxColor", "Color caja")
-Bool(ExtrasPage, "ESPChams", "Chams separado")
-ColorControl(ExtrasPage, "ESPChamsColor", "Color chams")
-Bool(ExtrasPage, "ESPArrow", "Flecha de direccion")
-ColorControl(ExtrasPage, "ESPArrowColor", "Color flecha")
-Bool(ExtrasPage, "ESPDot", "Punto en cabeza")
-Number(ExtrasPage, "ESPDotSize", "Tamaño punto", 2, 20)
-ColorControl(ExtrasPage, "ESPDotColor", "Color punto")
-Bool(ExtrasPage, "ESPOffscreen", "Flechas fuera de pantalla")
+ColorControl(ESPPage, "ESPFill", "Color personaje")
+ColorControl(ESPPage, "ESPName", "Color texto")
 
 Feature(EffectsPage, "Fullbright", "L", "Toggle")
 Bool(EffectsPage, "Overlay", "Mostrar circulos FOV")
 Choice(EffectsPage, "OverlayMode", "FOV principal", {"Siempre", "Solo Aimbot"})
-Bool(EffectsPage, "Rainbow", "Arcoiris")
+Bool(EffectsPage, "Rainbow", "Colores arcoiris")
 Bool(EffectsPage, "Performance", "Mostrar FPS y ping")
-Bool(EffectsPage, "Crosshair", "Crosshair")
-Number(EffectsPage, "CrosshairSize", "Tamaño crosshair", 4, 40)
-ColorControl(EffectsPage, "CrosshairColor", "Color crosshair")
+Bool(EffectsPage, "Crosshair", "Mostrar punto de mira")
+Number(EffectsPage, "CrosshairSize", "Tamaño punto de mira", 4, 40)
+ColorControl(EffectsPage, "CrosshairColor", "Color punto de mira")
 ColorControl(EffectsPage, "OverlayColor", "Color Aimbot")
 ColorControl(EffectsPage, "SilentOverlayColor", "Color Silent")
 ColorControl(EffectsPage, "MagicOverlayColor", "Color Magic")
 
 Feature(CameraPage, "FOV personalizado", nil, "Toggle")
-Number(CameraPage, "CameraFOV", "FOV camara", 30, 120)
+Number(CameraPage, "CameraFOV", "FOV de camara", 30, 120)
 
+-- MUNDO Y ECONOMIA
 Choice(SpawnPage, "SpawnShape", "Objeto", {"Pelota", "Bloque", "Tubo gigante", "Rampa"})
 Number(SpawnPage, "SpawnX", "Tamaño X", 1, 200)
 Number(SpawnPage, "SpawnY", "Tamaño Y", 1, 200)
@@ -1512,36 +1534,33 @@ ColorControl(SpawnPage, "SpawnColor", "Color")
 Bool(SpawnPage, "SpawnCollide", "Colisiones")
 Bool(SpawnPage, "SpawnAnchored", "Anclado")
 
-local SpawnObject = Button(SpawnPage, "Crear objeto", "Accent")
-local DeleteObject = Button(SpawnPage, "Borrar ultimo", "Warn")
+local SpawnObject = Button(SpawnPage, "Crear objeto local", "Accent")
+local DeleteObject = Button(SpawnPage, "Borrar ultimo objeto", "Warn")
 local ClearObjects = Button(SpawnPage, "Borrar todos", "Danger")
 
-TextControl(SpawnPage, "VehicleName", "Vehiculo", "Nombre")
-local SpawnVehicle = Button(SpawnPage, "Spawn vehiculo", "Accent")
+TextControl(SpawnPage, "VehicleName", "Vehiculo para adaptador", "Nombre")
+local SpawnVehicle = Button(SpawnPage, "Spawn vehiculo mediante adaptador", "Accent")
 
 Feature(TeleportPage, "Click TP", nil, "Toggle")
 local SaveWaypoint = Button(TeleportPage, "Guardar posicion", "Good")
-local UseWaypoint = Button(TeleportPage, "Ir a posicion", "Accent")
+local UseWaypoint = Button(TeleportPage, "Ir a posicion guardada", "Accent")
 local ClearWaypoint = Button(TeleportPage, "Borrar posicion", "Danger")
+
+Label(TeleportPage, "Click TP: manten Ctrl y pulsa el boton izquierdo.", 30)
 
 TextControl(MoneyPage, "MoneyStat", "Leaderstat", "Cash, Money...")
 Number(MoneyPage, "MoneyAmount", "Cantidad", 0, 1000000000)
 
-local LocalMoney = Button(MoneyPage, "Dinero visual (leaderstats)", "Warn")
-local ServerMoney = Button(MoneyPage, "Dinero via Net.send", "Accent")
-local ATMPageButton = Button(MoneyPage, "Depositar ATM", "Accent")
+local LocalMoney = Button(MoneyPage, "Cambiar dinero visual local", "Warn")
+local ServerMoney = Button(MoneyPage, "Dar dinero mediante adaptador", "Accent")
 
-TextControl(CratePage, "CrateName", "Caja especifica", "Nombre")
-local OpenBestCrate = Button(CratePage, "Abrir mejor caja (auto)", "Accent")
-local OpenNamedCrate = Button(CratePage, "Abrir caja escrita", "Warn")
-local PromptNearest = Button(CratePage, "Disparar prompt caja cercana", "Good")
-local PromptAll = Button(CratePage, "Disparar TODOS los prompts", "Good")
-
-TextControl(ShopPage, "WeaponName", "Arma a comprar", "AK47")
-local BuyNamedWeapon = Button(ShopPage, "Comprar arma", "Accent")
+TextControl(CratePage, "CrateName", "Nombre de caja", "Caja")
+local OpenCrate = Button(CratePage, "Abrir mediante adaptador", "Accent")
 
 -- ESTADO
-local SpawnFolder = New("Folder", {Name = "UC4Objects_" .. ID}, workspace)
+local SpawnFolder = New("Folder", {
+    Name = "UC4Objects_" .. ID
+}, workspace)
 
 local GodConnection
 local GodDiedConnection
@@ -1590,6 +1609,7 @@ local PerformanceLabel = New("TextLabel", {
     Visible = false,
     ZIndex = 50
 }, OverlayGUI)
+
 Corner(PerformanceLabel)
 
 local CrossH = New("Frame", {
@@ -1615,8 +1635,14 @@ local function MakeCircle()
         ZIndex = 40
     }, OverlayGUI)
 
-    New("UICorner", {CornerRadius = UDim.new(1, 0)}, frame)
-    local stroke = New("UIStroke", {Thickness = 2}, frame)
+    New("UICorner", {
+        CornerRadius = UDim.new(1, 0)
+    }, frame)
+
+    local stroke = New("UIStroke", {
+        Thickness = 2
+    }, frame)
+
     return frame, stroke
 end
 
@@ -1635,28 +1661,40 @@ local function RestoreNoclip()
             part.CanCollide = value
         end
     end
+
     table.clear(NoclipParts)
 end
 
 local function StopFly()
     local root = Parts(LP.Character)
+
     if not root then
         return
     end
+
     local velocity = root:FindFirstChild("UC4V_" .. ID)
     local gyro = root:FindFirstChild("UC4G_" .. ID)
-    if velocity then velocity:Destroy() end
-    if gyro then gyro:Destroy() end
+
+    if velocity then
+        velocity:Destroy()
+    end
+
+    if gyro then
+        gyro:Destroy()
+    end
 end
 
 local function RestoreSpeedAndSpin()
     local humanoid = GetHumanoid()
+
     if not humanoid then
         return
     end
+
     if OriginalSpeed[humanoid] then
         humanoid.WalkSpeed = OriginalSpeed[humanoid]
     end
+
     if OriginalRotate[humanoid] ~= nil then
         humanoid.AutoRotate = OriginalRotate[humanoid]
     end
@@ -1666,17 +1704,21 @@ local function RestoreLighting()
     if not LightingBackup then
         return
     end
+
     for property, value in pairs(LightingBackup) do
         Lighting[property] = value
     end
+
     LightingBackup = nil
 end
 
 local function RestoreFOV()
     local camera = workspace.CurrentCamera
+
     if camera and SavedFOV then
         camera.FieldOfView = SavedFOV
     end
+
     SavedFOV = nil
 end
 
@@ -1685,14 +1727,17 @@ local function PlayerControls()
         local module = LP.PlayerScripts:WaitForChild("PlayerModule", 5)
         return module and require(module):GetControls()
     end)
+
     return ok and result or nil
 end
 
 local function EnableFreecam()
     local camera = workspace.CurrentCamera
+
     if not camera then
         return false
     end
+
     Freecam.CameraType = camera.CameraType
     Freecam.CameraSubject = camera.CameraSubject
     Freecam.FOV = camera.FieldOfView
@@ -1705,11 +1750,14 @@ local function EnableFreecam()
     Freecam.Controls = PlayerControls()
 
     if Freecam.Controls then
-        pcall(function() Freecam.Controls:Disable() end)
+        pcall(function()
+            Freecam.Controls:Disable()
+        end)
     end
 
     if C.FreecamFreeze then
         local root = Parts(LP.Character)
+
         if root then
             Freecam.Root = root
             Freecam.Anchored = root.Anchored
@@ -1725,22 +1773,30 @@ end
 
 local function DisableFreecam()
     local camera = workspace.CurrentCamera
+
     if Freecam.Root and Freecam.Root.Parent then
         Freecam.Root.Anchored = Freecam.Anchored
         Freecam.Root.AssemblyLinearVelocity = Vector3.zero
         Freecam.Root.AssemblyAngularVelocity = Vector3.zero
     end
+
     Freecam.Root = nil
+
     if Freecam.Controls then
-        pcall(function() Freecam.Controls:Enable() end)
+        pcall(function()
+            Freecam.Controls:Enable()
+        end)
     end
+
     Freecam.Controls = nil
     UIS.MouseBehavior = Enum.MouseBehavior.Default
+
     if camera and Freecam.CameraType then
         camera.CameraType = Freecam.CameraType
         camera.CameraSubject = Freecam.CameraSubject
         camera.FieldOfView = Freecam.FOV
     end
+
     Freecam.CameraType = nil
     Freecam.CameraSubject = nil
     Freecam.FOV = nil
@@ -1749,22 +1805,38 @@ end
 
 local function UpdateFreecam(delta)
     local camera = workspace.CurrentCamera
+
     if not camera then
         return
     end
+
     local rotation =
         CFrame.Angles(0, Freecam.Yaw, 0)
         * CFrame.Angles(Freecam.Pitch, 0, 0)
 
     local direction = Vector3.zero
-    if UIS:IsKeyDown(Enum.KeyCode.W) then direction += rotation.LookVector end
-    if UIS:IsKeyDown(Enum.KeyCode.S) then direction -= rotation.LookVector end
-    if UIS:IsKeyDown(Enum.KeyCode.A) then direction -= rotation.RightVector end
-    if UIS:IsKeyDown(Enum.KeyCode.D) then direction += rotation.RightVector end
-    if UIS:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
-    if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then direction -= Vector3.yAxis end
+
+    if UIS:IsKeyDown(Enum.KeyCode.W) then
+        direction += rotation.LookVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.S) then
+        direction -= rotation.LookVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.A) then
+        direction -= rotation.RightVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.D) then
+        direction += rotation.RightVector
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.Space) then
+        direction += Vector3.yAxis
+    end
+    if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+        direction -= Vector3.yAxis
+    end
 
     local speed = C.FreecamSpeed
+
     if UIS:IsKeyDown(Enum.KeyCode.LeftShift)
         or UIS:IsKeyDown(Enum.KeyCode.RightShift) then
         speed *= C.FreecamBoost
@@ -1778,6 +1850,7 @@ local function UpdateFreecam(delta)
         wanted,
         1 - math.exp(-C.FreecamAcceleration * delta)
     )
+
     Freecam.Position += Freecam.Velocity * delta
 
     camera.CameraType = Enum.CameraType.Scriptable
@@ -1786,31 +1859,42 @@ local function UpdateFreecam(delta)
 end
 
 local function DisconnectGod()
-    if GodConnection then GodConnection:Disconnect(); GodConnection = nil end
-    if GodDiedConnection then GodDiedConnection:Disconnect(); GodDiedConnection = nil end
-end
+    if GodConnection then
+        GodConnection:Disconnect()
+        GodConnection = nil
+    end
 
--- GOD FUERTE
-local GodTargetHealth = 1000000
+    if GodDiedConnection then
+        GodDiedConnection:Disconnect()
+        GodDiedConnection = nil
+    end
+end
 
 local function RestoreGod()
     DisconnectGod()
+
     local humanoid = GetHumanoid()
+
     if not humanoid then
         return
     end
+
     local maximum = OriginalHealth[humanoid] or 100
 
     pcall(function()
         humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
     end)
+
     humanoid.MaxHealth = maximum
     humanoid.Health = math.min(humanoid.Health, maximum)
 end
 
 local function ApplyGod(character)
     DisconnectGod()
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
     if not humanoid then
         return
     end
@@ -1818,74 +1902,199 @@ local function ApplyGod(character)
     OriginalHealth[humanoid] =
         OriginalHealth[humanoid] or math.max(1, humanoid.MaxHealth)
 
+    local maximum = OriginalHealth[humanoid]
+
     if not States.Godmode then
         RestoreGod()
         return
     end
 
-    local tier = C.GodModeTier
-    local target = tier == "Debil" and 1000
-        or tier == "Ultra" and 10000000
-        or GodTargetHealth
-
-    humanoid.MaxHealth = target
-    humanoid.Health = target
+    humanoid.MaxHealth = maximum
+    humanoid.Health = maximum
 
     pcall(function()
         humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
     end)
 
     GodConnection = humanoid.HealthChanged:Connect(function()
-        if Alive and States.Godmode and humanoid.Parent and humanoid.Health < target then
-            humanoid.Health = target
+        if Alive
+            and States.Godmode
+            and humanoid.Parent
+            and humanoid.Health < maximum then
+            humanoid.Health = maximum
         end
     end)
 
     GodDiedConnection = humanoid.Died:Connect(function()
         if Alive and States.Godmode then
-            AdapterCall({"ReviveSelf"}, LP)
+            AdapterCall(
+                {"ReviveSelf", "RespawnSelf", "Revive"},
+                LP
+            )
         end
     end)
 end
 
 Connect(HealSelf.MouseButton1Click, function()
+    local ok, message = AdapterCall(
+        {"HealSelf", "Heal"},
+        LP
+    )
+
+    if ok then
+        Notify("Curacion solicitada al servidor.", false)
+        return
+    end
+
     local humanoid = GetHumanoid()
+
     if humanoid and humanoid.Health > 0 then
         humanoid.Health = humanoid.MaxHealth
+        Notify("Vida local restaurada. El servidor puede revertirla.", true)
+    else
+        Notify(tostring(message), true)
     end
 end)
 
 Connect(ShieldSelf.MouseButton1Click, function()
+    local ok, message = AdapterCall(
+        {"RestoreShield", "SetShield", "HealShield"},
+        LP
+    )
+
+    if ok then
+        Notify("Escudo solicitado al servidor.", false)
+        return
+    end
+
+    local changed = 0
+
     for _, container in ipairs({LP, LP.Character}) do
         if container then
-            for _, name in ipairs({"Shield", "ShieldHealth", "Armor", "Escudo"}) do
-                if type(container:GetAttribute(name)) == "number" then
-                    container:SetAttribute(name, 100)
+            for _, name in ipairs({
+                "Shield", "ShieldHealth", "Armor",
+                "Armour", "Escudo", "Blindaje"
+            }) do
+                local maximum =
+                    container:GetAttribute("Max" .. name)
+                    or container:GetAttribute(name .. "Max")
+                    or 100
+
+                if type(maximum) ~= "number" then
+                    maximum = 100
                 end
+
+                if type(container:GetAttribute(name)) == "number" then
+                    pcall(function()
+                        container:SetAttribute(name, maximum)
+                    end)
+                    changed += 1
+                end
+
                 local value = container:FindFirstChild(name)
-                if value and (value:IsA("NumberValue") or value:IsA("IntValue")) then
-                    value.Value = 100
+
+                if value and (
+                    value:IsA("NumberValue")
+                    or value:IsA("IntValue")
+                ) then
+                    pcall(function()
+                        value.Value = maximum
+                    end)
+                    changed += 1
                 end
             end
         end
     end
+
+    Notify(
+        changed > 0
+            and "Escudo local modificado. Puede revertirse."
+            or "No se encontro escudo. " .. tostring(message),
+        true
+    )
 end)
 
 Connect(SuicideSelf.MouseButton1Click, function()
     if States.Godmode then
         SetFeature("Godmode", false)
     end
+
     local humanoid = GetHumanoid()
+
     if humanoid then
-        humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+        pcall(function()
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+        end)
+
         humanoid.Health = 0
         humanoid:BreakJoints()
     end
 end)
 
 Connect(ReviveSelf.MouseButton1Click, function()
-    AdapterCall({"ReviveSelf"}, LP)
-    Notify("Reaparicion solicitada.", false)
+    local root = Parts(LP.Character)
+    local oldPosition = root and root.CFrame
+
+    local ok, message = AdapterCall(
+        {"ReviveSelf", "RespawnSelf", "Revive"},
+        LP
+    )
+
+    if ok then
+        Notify("Reaparicion solicitada al servidor.", false)
+        return
+    end
+
+    local humanoid = GetHumanoid()
+
+    if humanoid and humanoid.Health > 0 then
+        Notify("Ya estas vivo.", true)
+        return
+    end
+
+    local recovered = false
+
+    if humanoid and humanoid.Parent then
+        recovered = pcall(function()
+            humanoid:SetStateEnabled(
+                Enum.HumanoidStateType.Dead,
+                false
+            )
+
+            humanoid.Health = math.max(
+                1,
+                OriginalHealth[humanoid] or 100
+            )
+
+            humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end)
+    end
+
+    if not recovered then
+        pcall(function()
+            LP:LoadCharacter()
+        end)
+    end
+
+    if oldPosition then
+        task.delay(2, function()
+            local newRoot = Parts(LP.Character)
+
+            if newRoot then
+                MoveRoot(
+                    newRoot,
+                    oldPosition + Vector3.new(0, 3, 0)
+                )
+            end
+        end)
+    end
+
+    Notify(
+        recovered
+            and "Recuperacion local intentada; no garantiza revivir real."
+            or "No se pudo solicitar reaparicion. " .. tostring(message),
+        true
+    )
 end)
 
 local function RefreshTargetList()
@@ -1894,6 +2103,7 @@ local function RefreshTargetList()
             child:Destroy()
         end
     end
+
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
             local button = Button(
@@ -1901,47 +2111,80 @@ local function RefreshTargetList()
                 player.DisplayName .. " (@" .. player.Name .. ")",
                 "Button"
             )
+
             button.Size = UDim2.new(1, -12, 0, 31)
+
             Connect(button.MouseButton1Click, function()
                 C.TargetPlayer = player.Name
                 RefreshControls()
+                Notify("Objetivo: " .. player.Name, false)
             end)
         end
     end
 end
 
 Connect(RefreshTargets.MouseButton1Click, RefreshTargetList)
+Connect(Players.PlayerAdded, RefreshTargetList)
+Connect(Players.PlayerRemoving, RefreshTargetList)
 
 Connect(ReviveOther.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
+
     if not player then
-        Notify("No encontrado.", true)
+        Notify("Jugador no encontrado.", true)
         return
     end
-    AdapterCall({"RevivePlayer"}, player)
+
+    local ok, message = AdapterCall(
+        {"RevivePlayer", "ReviveOther", "Revive"},
+        player
+    )
+
+    Notify(
+        ok
+            and "Revivir solicitado para " .. player.Name .. "."
+            or tostring(message),
+        not ok
+    )
 end)
 
 Connect(KillOther.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
+
     if not player then
-        Notify("No encontrado.", true)
+        Notify("Jugador no encontrado.", true)
         return
     end
-    AdapterCall({"KillPlayer"}, player)
+
+    local ok, message = AdapterCall(
+        {"KillPlayer", "KillOther", "Kill"},
+        player
+    )
+
+    Notify(
+        ok
+            and "Matar solicitado para " .. player.Name .. "."
+            or tostring(message),
+        not ok
+    )
 end)
 
 local function Unfreeze(player)
     local data = Frozen[player]
+
     if not data then
         return
     end
+
     Frozen[player] = nil
+
     if data.Humanoid and data.Humanoid.Parent then
         data.Humanoid.WalkSpeed = data.Speed
         data.Humanoid.JumpPower = data.JumpPower
         data.Humanoid.JumpHeight = data.JumpHeight
         data.Humanoid.AutoRotate = data.Rotate
     end
+
     for part, anchored in pairs(data.Parts) do
         if part and part.Parent then
             part.Anchored = anchored
@@ -1953,10 +2196,14 @@ local function Freeze(player)
     if Frozen[player] then
         return
     end
+
     local root, humanoid = Parts(player.Character)
+
     if not root or not humanoid then
+        Notify("Objetivo no disponible.", true)
         return
     end
+
     local data = {
         Humanoid = humanoid,
         Speed = humanoid.WalkSpeed,
@@ -1965,12 +2212,14 @@ local function Freeze(player)
         Rotate = humanoid.AutoRotate,
         Parts = {}
     }
+
     for _, part in ipairs(player.Character:GetDescendants()) do
         if part:IsA("BasePart") then
             data.Parts[part] = part.Anchored
             part.Anchored = true
         end
     end
+
     Frozen[player] = data
     humanoid.WalkSpeed = 0
     humanoid.JumpPower = 0
@@ -1982,8 +2231,12 @@ Connect(GoPlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
     local ownRoot = Parts(LP.Character)
     local targetRoot = player and Parts(player.Character)
+
     if ownRoot and targetRoot then
-        MoveRoot(ownRoot, targetRoot.CFrame * CFrame.new(0, 0, 3))
+        MoveRoot(
+            ownRoot,
+            targetRoot.CFrame * CFrame.new(0, 0, 3)
+        )
     end
 end)
 
@@ -1991,19 +2244,29 @@ Connect(BringPlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
     local ownRoot = Parts(LP.Character)
     local targetRoot = player and Parts(player.Character)
+
     if ownRoot and targetRoot then
-        MoveRoot(targetRoot, ownRoot.CFrame * CFrame.new(0, 0, -4))
+        MoveRoot(
+            targetRoot,
+            ownRoot.CFrame * CFrame.new(0, 0, -4)
+        )
     end
 end)
 
 Connect(FreezePlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
-    if player then Freeze(player) end
+
+    if player then
+        Freeze(player)
+    end
 end)
 
 Connect(UnfreezePlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
-    if player then Unfreeze(player) end
+
+    if player then
+        Unfreeze(player)
+    end
 end)
 
 Connect(UnfreezeAll.MouseButton1Click, function()
@@ -2016,6 +2279,7 @@ Connect(SpectatePlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
     local _, humanoid = player and Parts(player.Character)
     local camera = workspace.CurrentCamera
+
     if humanoid and camera then
         Spectating = player
         camera.CameraSubject = humanoid
@@ -2024,18 +2288,13 @@ end)
 
 Connect(StopSpectate.MouseButton1Click, function()
     Spectating = nil
+
     local camera = workspace.CurrentCamera
     local humanoid = GetHumanoid()
+
     if camera and humanoid then
         camera.CameraSubject = humanoid
     end
-end)
-
--- ARMAS
-local GunFolder
-pcall(function()
-    GunFolder = ReplicatedStorage:FindFirstChild("Items")
-    GunFolder = GunFolder and GunFolder:FindFirstChild("gun")
 end)
 
 local function AllTools()
@@ -2043,10 +2302,10 @@ local function AllTools()
     local seen = {}
 
     for _, container in ipairs({
-        GunFolder,
         LP:FindFirstChild("Backpack"),
         LP.Character,
-        StarterPack
+        StarterPack,
+        ReplicatedStorage
     }) do
         if container then
             for _, object in ipairs(container:GetDescendants()) do
@@ -2061,16 +2320,20 @@ local function AllTools()
     table.sort(result, function(a, b)
         return a.Name:lower() < b.Name:lower()
     end)
+
     return result
 end
 
 local function FindTool(name)
     name = tostring(name or ""):lower()
+
     if name == "" then
         return nil
     end
+
     for _, tool in ipairs(AllTools()) do
         local toolName = tool.Name:lower()
+
         if toolName == name or toolName:find(name, 1, true) then
             return tool
         end
@@ -2082,11 +2345,13 @@ local function PrepareTool(tool)
     tool.ManualActivationOnly = false
     tool.CanBeDropped = false
     tool:SetAttribute("UC4Clone", true)
+
     for _, object in ipairs(tool:GetDescendants()) do
         if object:IsA("LocalScript") then
             object.Disabled = false
         end
     end
+
     return tool
 end
 
@@ -2096,11 +2361,16 @@ local function RememberWeapon(name, copy)
             if entry.Copy and entry.Copy ~= copy then
                 entry.Copy:Destroy()
             end
+
             entry.Copy = copy
             return
         end
     end
-    table.insert(SavedWeapons, {Name = name, Copy = copy})
+
+    table.insert(SavedWeapons, {
+        Name = name,
+        Copy = copy
+    })
 end
 
 local function RestoreWeaponPatches()
@@ -2109,6 +2379,7 @@ local function RestoreWeaponPatches()
             object.Value = value
         end
     end
+
     table.clear(WeaponPatches)
 end
 
@@ -2116,16 +2387,24 @@ local function PatchWeapon(tool)
     for _, object in ipairs(tool:GetDescendants()) do
         if object:IsA("NumberValue") or object:IsA("IntValue") then
             local name = object.Name:lower()
-            local recoil = name:find("recoil", 1, true) or name:find("kick", 1, true)
-            local drop = name:find("bulletdrop", 1, true)
+
+            local recoil =
+                name:find("recoil", 1, true)
+                or name:find("kick", 1, true)
+
+            local drop =
+                name:find("bulletdrop", 1, true)
                 or name:find("projectilegravity", 1, true)
-                or name == "drop" or name == "gravity"
+                or name == "drop"
+                or name == "gravity"
 
             if (States["No Recoil"] and recoil)
                 or (States["No Bullet Drop"] and drop) then
+
                 if WeaponPatches[object] == nil then
                     WeaponPatches[object] = object.Value
                 end
+
                 object.Value = 0
             end
         end
@@ -2133,7 +2412,10 @@ local function PatchWeapon(tool)
 end
 
 local function PatchAllWeapons()
-    for _, container in ipairs({LP:FindFirstChild("Backpack"), LP.Character}) do
+    for _, container in ipairs({
+        LP:FindFirstChild("Backpack"),
+        LP.Character
+    }) do
         if container then
             for _, object in ipairs(container:GetChildren()) do
                 if object:IsA("Tool") then
@@ -2144,41 +2426,38 @@ local function PatchAllWeapons()
     end
 end
 
--- DISPARO REAL: Activate + VirtualUser + click segun tool
 local function FireEquipped()
-    local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+    local tool = LP.Character
+        and LP.Character:FindFirstChildOfClass("Tool")
+
     if not tool then
         return false
+    end
+
+    local adapted = AdapterCall(
+        {"FireWeapon", "Fire"},
+        tool
+    )
+
+    if adapted then
+        return true
     end
 
     local ok = pcall(function()
         tool.Enabled = true
         tool.ManualActivationOnly = false
-    end)
-
-    if not ok then
-        return false
-    end
-
-    pcall(function()
         tool:Activate()
     end)
 
-    pcall(function()
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton1(Vector2.new(
-            workspace.CurrentCamera.ViewportSize.X / 2,
-            workspace.CurrentCamera.ViewportSize.Y / 2
-        ))
-    end)
-
-    task.delay(0.12, function()
+    task.delay(0.15, function()
         if tool and tool.Parent then
-            pcall(function() tool:Deactivate() end)
+            pcall(function()
+                tool:Deactivate()
+            end)
         end
     end)
 
-    return true
+    return ok
 end
 
 local function GiveTool(tool, useAdapter)
@@ -2189,14 +2468,19 @@ local function GiveTool(tool, useAdapter)
 
     local name = tool.Name
 
-    if useAdapter and type(Net) == "table" and type(Net.send) == "function" then
-        AdapterCall({"GiveWeapon"}, name)
-        RememberWeapon(name, nil)
-        Notify("Compra arma " .. name .. " via Net.send.", false)
-        return
+    if useAdapter then
+        local ok = AdapterCall({"GiveWeapon"}, name)
+
+        if ok then
+            RememberWeapon(name, nil)
+            Notify("Arma real solicitada al servidor.", false)
+            return
+        end
     end
 
-    local backpack = LP:FindFirstChild("Backpack") or LP:WaitForChild("Backpack", 5)
+    local backpack = LP:FindFirstChild("Backpack")
+        or LP:WaitForChild("Backpack", 5)
+
     if not backpack then
         return
     end
@@ -2204,6 +2488,7 @@ local function GiveTool(tool, useAdapter)
     local ok, err = pcall(function()
         local stored = tool:Clone()
         stored.Parent = nil
+
         RememberWeapon(name, stored)
 
         local copy = PrepareTool(stored:Clone())
@@ -2211,11 +2496,12 @@ local function GiveTool(tool, useAdapter)
         PatchWeapon(copy)
     end)
 
-    if ok then
-        Notify("Arma " .. name .. " copiada localmente.", false)
-    else
-        Notify(tostring(err), true)
-    end
+    Notify(
+        ok
+            and "Arma copiada localmente. Puede no existir en el inventario del servidor."
+            or tostring(err),
+        true
+    )
 end
 
 local function RefreshWeaponList()
@@ -2232,25 +2518,33 @@ local function RefreshWeaponList()
         if query == "" or tool.Name:lower():find(query, 1, true) then
             count += 1
             local source = tool
+
             local button = Button(WeaponList, source.Name, "Button")
             button.Size = UDim2.new(1, -12, 0, 31)
 
             Connect(button.MouseButton1Click, function()
-                GiveTool(source, false)
+                GiveTool(source, true)
             end)
         end
     end
 
-    WeaponStatus.Text = count .. " armas."
+    WeaponStatus.Text = count .. " armas accesibles."
 end
 
 Connect(GiveAdapterWeapon.MouseButton1Click, function()
-    local tool = FindTool(C.WeaponName)
-    if tool then
-        GiveTool(tool, true)
-    else
-        Notify("Escribe un nombre de arma valido.", true)
+    local ok, message = AdapterCall(
+        {"GiveWeapon"},
+        C.WeaponName
+    )
+
+    if ok then
+        RememberWeapon(C.WeaponName, nil)
     end
+
+    Notify(
+        ok and "Arma solicitada." or tostring(message),
+        not ok
+    )
 end)
 
 Connect(CloneWeapon.MouseButton1Click, function()
@@ -2259,101 +2553,193 @@ end)
 
 Connect(RefreshWeapons.MouseButton1Click, RefreshWeaponList)
 
+local function RestoreWeapons(character)
+    RespawnToken += 1
+    local token = RespawnToken
+
+    if not C.KeepWeapons then
+        return
+    end
+
+    task.wait(1.25)
+
+    if not Alive
+        or token ~= RespawnToken
+        or LP.Character ~= character then
+        return
+    end
+
+    local backpack = LP:FindFirstChild("Backpack")
+        or LP:WaitForChild("Backpack", 5)
+
+    if not backpack then
+        return
+    end
+
+    for _, entry in ipairs(SavedWeapons) do
+        if not backpack:FindFirstChild(entry.Name)
+            and not character:FindFirstChild(entry.Name) then
+
+            if entry.Copy then
+                pcall(function()
+                    PrepareTool(entry.Copy:Clone()).Parent = backpack
+                end)
+            else
+                AdapterCall({"GiveWeapon"}, entry.Name)
+            end
+        end
+    end
+
+    PatchAllWeapons()
+end
+
 Connect(Mouse.Button1Down, function()
-    local tool = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+    local tool = LP.Character
+        and LP.Character:FindFirstChildOfClass("Tool")
+
     if tool and tool:GetAttribute("UC4Clone") then
         FireEquipped()
     end
 end)
 
--- COMBATE
+Connect(Mouse.Button1Up, function()
+    local tool = LP.Character
+        and LP.Character:FindFirstChildOfClass("Tool")
+
+    if tool and tool:GetAttribute("UC4Clone") then
+        pcall(function()
+            tool:Deactivate()
+        end)
+    end
+end)
+
 local function SameTeam(player, check)
-    return check and LP.Team ~= nil and player.Team == LP.Team
+    return check
+        and LP.Team ~= nil
+        and player.Team == LP.Team
 end
 
 local function AimPosition(character, humanoid, part, prediction)
     local root = character:FindFirstChild("HumanoidRootPart")
+
     if not root then
         return nil
     end
+
     local position
+
     if part == "Head" then
         local head = character:FindFirstChild("Head")
         position = head and head.Position
     elseif part == "Feet" then
         position = root.Position - Vector3.new(
-            0, humanoid.HipHeight + root.Size.Y / 2, 0
+            0,
+            humanoid.HipHeight + root.Size.Y / 2,
+            0
         )
     else
         position = root.Position
     end
+
     if not position then
         return nil
     end
-    return position + root.AssemblyLinearVelocity * (prediction or 0)
+
+    return position
+        + root.AssemblyLinearVelocity * (prediction or 0)
 end
 
 local function VisiblePosition(character, position)
     local camera = workspace.CurrentCamera
+
     if not camera then
         return false
     end
+
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {LP.Character, SpawnFolder}
+    params.FilterDescendantsInstances = {
+        LP.Character,
+        SpawnFolder
+    }
     params.IgnoreWater = true
+
     Scanning = true
+
     local result = workspace:Raycast(
-        camera.CFrame.Position, position - camera.CFrame.Position, params
+        camera.CFrame.Position,
+        position - camera.CFrame.Position,
+        params
     )
+
     Scanning = false
-    return result == nil or result.Instance:IsDescendantOf(character)
+
+    return result == nil
+        or result.Instance:IsDescendantOf(character)
 end
 
 local function TargetFromPlayer(player, options)
     local camera = workspace.CurrentCamera
-    if not camera or player == LP or SameTeam(player, options.Team) then
+
+    if not camera
+        or player == LP
+        or SameTeam(player, options.Team) then
         return nil
     end
 
     local character = player.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local humanoid = character
+        and character:FindFirstChildOfClass("Humanoid")
+
     if not character or not humanoid or humanoid.Health <= 0 then
         return nil
     end
 
     local position = AimPosition(
-        character, humanoid, options.Part, options.Prediction
+        character,
+        humanoid,
+        options.Part,
+        options.Prediction
     )
+
     if not position then
         return nil
     end
 
-    local worldDistance = (position - camera.CFrame.Position).Magnitude
+    local worldDistance = (
+        position - camera.CFrame.Position
+    ).Magnitude
+
     if worldDistance > options.Distance then
         return nil
     end
 
     local screen, onScreen = camera:WorldToViewportPoint(position)
+
     if not onScreen or screen.Z <= 0 then
         return nil
     end
 
     local screenDistance = (
-        Vector2.new(screen.X, screen.Y) - camera.ViewportSize / 2
+        Vector2.new(screen.X, screen.Y)
+        - camera.ViewportSize / 2
     ).Magnitude
 
     if screenDistance > options.FOV then
         return nil
     end
 
-    if options.Wall and not VisiblePosition(character, position) then
+    if options.Wall
+        and not VisiblePosition(character, position) then
         return nil
     end
 
     return {
-        Player = player, Character = character, Humanoid = humanoid,
-        Position = position, ScreenDistance = screenDistance,
+        Player = player,
+        Character = character,
+        Humanoid = humanoid,
+        Position = position,
+        ScreenDistance = screenDistance,
         WorldDistance = worldDistance
     }
 end
@@ -2361,182 +2747,248 @@ end
 local function GetTarget(options)
     local best
     local bestScore = math.huge
+
     for _, player in ipairs(Players:GetPlayers()) do
         local target = TargetFromPlayer(player, options)
+
         if target then
             local score =
-                options.Priority == "Distance" and target.WorldDistance
-                or options.Priority == "Health" and target.Humanoid.Health
+                options.Priority == "Distance"
+                and target.WorldDistance
+                or options.Priority == "Health"
+                and target.Humanoid.Health
                 or target.ScreenDistance
+
             if score < bestScore then
                 best = target
                 bestScore = score
             end
         end
     end
+
     return best
 end
 
 local function AimOptions()
     return {
-        FOV = C.AimFOV, Distance = C.AimDistance, Team = C.AimTeam,
-        Wall = C.AimWall, Part = C.AimPart, Prediction = C.AimPrediction,
+        FOV = C.AimFOV,
+        Distance = C.AimDistance,
+        Team = C.AimTeam,
+        Wall = C.AimWall,
+        Part = C.AimPart,
+        Prediction = C.AimPrediction,
         Priority = C.AimPriority
     }
 end
 
 local function SilentOptions()
     return {
-        FOV = C.SilentFOV, Distance = C.SilentDistance, Team = C.SilentTeam,
-        Wall = not States["Magic Bullets"], Part = C.SilentPart,
-        Prediction = C.AimPrediction, Priority = "FOV"
+        FOV = C.SilentFOV,
+        Distance = C.SilentDistance,
+        Team = C.SilentTeam,
+        Wall = not States["Magic Bullets"],
+        Part = C.SilentPart,
+        Prediction = C.AimPrediction,
+        Priority = "FOV"
     }
 end
 
 local function EnemyUnderCrosshair()
     local camera = workspace.CurrentCamera
+
     if not camera then
         return false
     end
+
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {LP.Character, SpawnFolder}
+    params.FilterDescendantsInstances = {
+        LP.Character,
+        SpawnFolder
+    }
+
     Scanning = true
+
     local result = workspace:Raycast(
         camera.CFrame.Position,
         camera.CFrame.LookVector * C.TriggerDistance,
         params
     )
+
     Scanning = false
+
     if not result then
         return false
     end
+
     local model = result.Instance:FindFirstAncestorOfClass("Model")
     local player = model and Players:GetPlayerFromCharacter(model)
-    local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-    return player ~= nil and player ~= LP
+    local humanoid = model
+        and model:FindFirstChildOfClass("Humanoid")
+
+    return player ~= nil
+        and player ~= LP
         and not SameTeam(player, C.TriggerTeam)
-        and humanoid ~= nil and humanoid.Health > 0
+        and humanoid ~= nil
+        and humanoid.Health > 0
 end
 
 local Provider = function()
-    if not Alive or States.Freecam
-        or (not States.Silent and not States["Magic Bullets"]) then
+    if not Alive
+        or States.Freecam
+        or (
+            not States.Silent
+            and not States["Magic Bullets"]
+        ) then
         return nil
     end
-    local equipped = LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+
+    local equipped = LP.Character
+        and LP.Character:FindFirstChildOfClass("Tool")
+
     if not equipped then
         return nil
     end
+
     if math.random(1, 100) > C.SilentChance then
         return nil
     end
+
     return GetTarget(SilentOptions())
 end
 
 ENV.UC4Provider = Provider
 
-if type(hookmetamethod) == "function" and not ENV.UC4HooksInstalled then
+if type(hookmetamethod) == "function"
+    and not ENV.UC4HooksInstalled then
+
     pcall(function()
         local oldIndex
-        oldIndex = hookmetamethod(game, "__index", function(self, key)
-            local provider = ENV.UC4Provider
-            if provider and self == Mouse
-                and (key == "Hit" or key == "Target")
-                and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-                local target = provider()
-                if target then
-                    if key == "Hit" then
-                        return CFrame.new(target.Position)
-                    end
-                    local part = target.Character:FindFirstChild("Head")
-                        or target.Character:FindFirstChild("HumanoidRootPart")
-                    if part then
-                        return part
+
+        oldIndex = hookmetamethod(
+            game,
+            "__index",
+            function(self, key)
+                local provider = ENV.UC4Provider
+
+                if provider
+                    and self == Mouse
+                    and (key == "Hit" or key == "Target")
+                    and UIS:IsMouseButtonPressed(
+                        Enum.UserInputType.MouseButton1
+                    ) then
+
+                    local target = provider()
+
+                    if target then
+                        if key == "Hit" then
+                            return CFrame.new(target.Position)
+                        end
+
+                        local part =
+                            target.Character:FindFirstChild("Head")
+                            or target.Character:FindFirstChild(
+                                "HumanoidRootPart"
+                            )
+
+                        if part then
+                            return part
+                        end
                     end
                 end
+
+                return oldIndex(self, key)
             end
-            return oldIndex(self, key)
-        end)
+        )
     end)
 
     if type(getnamecallmethod) == "function" then
         pcall(function()
             local oldNamecall
-            oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-                local args = {...}
-                local method = getnamecallmethod()
-                local provider = ENV.UC4Provider
 
-                if provider and not Scanning and self == workspace
-                    and method == "Raycast"
-                    and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            oldNamecall = hookmetamethod(
+                game,
+                "__namecall",
+                function(self, ...)
+                    local args = {...}
+                    local method = getnamecallmethod()
+                    local provider = ENV.UC4Provider
 
-                    local origin = args[1]
-                    local direction = args[2]
+                    if provider
+                        and not Scanning
+                        and self == workspace
+                        and method == "Raycast"
+                        and UIS:IsMouseButtonPressed(
+                            Enum.UserInputType.MouseButton1
+                        ) then
 
-                    if typeof(origin) == "Vector3"
-                        and typeof(direction) == "Vector3"
-                        and direction.Magnitude > 0 then
+                        local origin = args[1]
+                        local direction = args[2]
 
-                        local target = provider()
-                        if target then
-                            local offset = target.Position - origin
-                            if offset.Magnitude > 0 then
-                                args[2] = offset.Unit * math.max(
-                                    direction.Magnitude,
-                                    offset.Magnitude + 1
-                                )
+                        if typeof(origin) == "Vector3"
+                            and typeof(direction) == "Vector3"
+                            and direction.Magnitude > 0 then
 
-                                if States["Magic Bullets"] then
-                                    local existing = args[3]
-                                    local params
+                            local target = provider()
 
-                                    if typeof(existing) == "RaycastParams" then
-                                        params = existing
-                                        pcall(function()
-                                            params.FilterType = Enum.RaycastFilterType.Include
-                                            params.FilterDescendantsInstances = {
-                                                target.Character
-                                            }
-                                        end)
-                                    else
-                                        params = RaycastParams.new()
-                                        params.FilterType = Enum.RaycastFilterType.Include
+                            if target then
+                                local offset = target.Position - origin
+
+                                if offset.Magnitude > 0 then
+                                    args[2] = offset.Unit * math.max(
+                                        direction.Magnitude,
+                                        offset.Magnitude + 1
+                                    )
+
+                                    if States["Magic Bullets"] then
+                                        local params = RaycastParams.new()
+                                        params.FilterType =
+                                            Enum.RaycastFilterType.Include
                                         params.FilterDescendantsInstances = {
                                             target.Character
                                         }
+                                        params.IgnoreWater = true
+                                        args[3] = params
                                     end
 
-                                    params.IgnoreWater = true
-                                    args[3] = params
+                                    return oldNamecall(
+                                        self,
+                                        unpack(args)
+                                    )
                                 end
-
-                                return oldNamecall(self, unpack(args))
                             end
                         end
                     end
+
+                    return oldNamecall(self, ...)
                 end
-                return oldNamecall(self, ...)
-            end)
+            )
         end)
     end
 
     ENV.UC4HooksInstalled = true
 end
 
--- ESP CON TODO
+-- ESP
 local function RemoveESP(player)
     local data = ESPObjects[player]
+
     if not data then
         return
     end
+
     if data.Highlight then
-        pcall(function() data.Highlight:Destroy() end)
+        pcall(function()
+            data.Highlight:Destroy()
+        end)
     end
+
     for _, object in ipairs(data.Objects) do
-        pcall(function() object:Destroy() end)
+        pcall(function()
+            object:Destroy()
+        end)
     end
+
     ESPObjects[player] = nil
 end
 
@@ -2550,30 +3002,14 @@ local function HideESP(data)
     for _, object in ipairs(data.Objects) do
         object.Visible = false
     end
-    for _, object in ipairs(data.Lines or {}) do
-        object.Visible = false
-    end
 end
 
-local BONE_ORDER = {
-    {"Head", "UpperTorso"},
-    {"UpperTorso", "LowerTorso"},
-    {"UpperTorso", "LeftUpperArm"},
-    {"LeftUpperArm", "LeftLowerArm"},
-    {"LeftLowerArm", "LeftHand"},
-    {"UpperTorso", "RightUpperArm"},
-    {"RightUpperArm", "RightLowerArm"},
-    {"RightLowerArm", "RightHand"},
-    {"LowerTorso", "LeftUpperLeg"},
-    {"LeftUpperLeg", "LeftLowerLeg"},
-    {"LeftLowerLeg", "LeftFoot"},
-    {"LowerTorso", "RightUpperLeg"},
-    {"RightUpperLeg", "RightLowerLeg"},
-    {"RightLowerLeg", "RightFoot"}
-}
-
 local function CreateESP(player, character)
-    local data = {Character = character, Objects = {}, Weapon = {}, Lines = {}}
+    local data = {
+        Character = character,
+        Objects = {},
+        Weapon = {}
+    }
 
     data.Highlight = New("Highlight", {
         Adornee = character,
@@ -2609,7 +3045,9 @@ local function CreateESP(player, character)
     })
 
     data.HealthFill = Element("Frame", {
-        BorderSizePixel = 0, Visible = false, ZIndex = 32
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 32
     })
 
     data.ShieldBack = Element("Frame", {
@@ -2621,53 +3059,17 @@ local function CreateESP(player, character)
     })
 
     data.ShieldFill = Element("Frame", {
-        BorderSizePixel = 0, Visible = false, ZIndex = 32
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 32
     })
 
     for _ = 1, 4 do
         table.insert(data.Weapon, Element("Frame", {
-            BorderSizePixel = 0, Visible = false, ZIndex = 34
+            BorderSizePixel = 0,
+            Visible = false,
+            ZIndex = 34
         }))
-    end
-
-    data.Box = Element("Frame", {
-        BackgroundTransparency = 1,
-        BorderSizePixel = 1,
-        Visible = false,
-        ZIndex = 29
-    })
-
-    data.BoxStroke = New("UIStroke", {Thickness = 1}, data.Box)
-
-    data.Tracer = Element("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
-        BorderSizePixel = 0, Visible = false, ZIndex = 28
-    })
-
-    data.Arrow = Element("TextLabel", {
-        BackgroundTransparency = 1,
-        Text = ">",
-        Font = Enum.Font.GothamBlack,
-        TextSize = 22,
-        Visible = false,
-        ZIndex = 36
-    })
-
-    data.Dot = Element("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BorderSizePixel = 0,
-        Visible = false,
-        ZIndex = 36
-    })
-
-    New("UICorner", {CornerRadius = UDim.new(1, 0)}, data.Dot)
-
-    for _ = 1, #BONE_ORDER do
-        local line = New("Frame", {
-            AnchorPoint = Vector2.new(0, 0.5),
-            BorderSizePixel = 0, Visible = false, ZIndex = 30
-        }, OverlayGUI)
-        table.insert(data.Lines, line)
     end
 
     ESPObjects[player] = data
@@ -2678,42 +3080,79 @@ local function ReadShield(player, character)
     for _, container in ipairs({player, character}) do
         if container then
             for _, name in ipairs({
-                "Shield", "ShieldHealth", "Armor", "Armour", "Escudo"
+                "Shield", "ShieldHealth", "Armor",
+                "Armour", "Escudo", "Blindaje"
             }) do
                 local function GetMaximum(current)
-                    local maximum = container:GetAttribute("Max" .. name)
-                        or container:GetAttribute(name .. "Max") or 100
+                    local maximum =
+                        container:GetAttribute("Max" .. name)
+                        or container:GetAttribute(name .. "Max")
+                        or 100
+
                     if type(maximum) ~= "number" then
                         maximum = 100
                     end
+
                     return math.max(1, maximum, current)
                 end
+
                 local attribute = container:GetAttribute(name)
+
                 if type(attribute) == "number" then
                     local current = math.max(0, attribute)
                     return current, GetMaximum(current), true
                 end
+
                 local value = container:FindFirstChild(name)
-                if value and (value:IsA("NumberValue") or value:IsA("IntValue")) then
+
+                if value and (
+                    value:IsA("NumberValue")
+                    or value:IsA("IntValue")
+                ) then
                     local current = math.max(0, value.Value)
                     return current, GetMaximum(current), true
                 end
             end
         end
     end
+
     return 0, 100, false
 end
 
-local function UpdateBar(background, fill, left, centerY, width, height, ratio, color)
+local function UpdateBar(
+    background,
+    fill,
+    left,
+    centerY,
+    width,
+    height,
+    ratio,
+    color
+)
     local upper = centerY - height / 2
     ratio = math.clamp(ratio, 0, 1)
-    background.Position = UDim2.fromOffset(left - 1, upper - 1)
-    background.Size = UDim2.fromOffset(width + 2, height + 2)
+
+    background.Position =
+        UDim2.fromOffset(left - 1, upper - 1)
+
+    background.Size =
+        UDim2.fromOffset(width + 2, height + 2)
+
     background.Visible = true
-    fill.Position = UDim2.fromOffset(left, upper + height * (1 - ratio))
-    fill.Size = UDim2.fromOffset(width, height * ratio)
+
+    fill.Position = UDim2.fromOffset(
+        left,
+        upper + height * (1 - ratio)
+    )
+
+    fill.Size = UDim2.fromOffset(
+        width,
+        height * ratio
+    )
+
     fill.BackgroundColor3 = color
     fill.Visible = ratio > 0
+
     return upper
 end
 
@@ -2721,73 +3160,35 @@ local function DrawWeapon(data, x, y, color)
     local width = C.ESPWeaponWidth
     local height = C.ESPWeaponHeight
     local left = x - width / 2
+
     local shapes = {
         {0.00, 0.12, 0.64, 0.34},
         {0.61, 0.18, 0.39, 0.15},
         {0.19, 0.44, 0.16, 0.52},
         {0.00, 0.45, 0.35, 0.14}
     }
+
     for index, shape in ipairs(shapes) do
         local part = data.Weapon[index]
+
         part.Position = UDim2.fromOffset(
-            left + width * shape[1], y + height * shape[2]
+            left + width * shape[1],
+            y + height * shape[2]
         )
+
         part.Size = UDim2.fromOffset(
-            math.max(1, width * shape[3]), math.max(1, height * shape[4])
+            math.max(1, width * shape[3]),
+            math.max(1, height * shape[4])
         )
+
         part.BackgroundColor3 = color
         part.Visible = true
     end
 end
 
-local function DrawLine(object, fromX, fromY, toX, toY, color, thickness)
-    local deltaX = toX - fromX
-    local deltaY = toY - fromY
-    local length = math.sqrt(deltaX * deltaX + deltaY * deltaY)
-
-    if length < 1 then
-        object.Visible = false
-        return
-    end
-
-    object.Position = UDim2.fromOffset(fromX, fromY)
-    object.Size = UDim2.fromOffset(length, thickness or 1)
-    object.Rotation = math.deg(math.atan2(deltaY, deltaX))
-    object.BackgroundColor3 = color
-    object.Visible = true
-end
-
-local function ScreenBounds(camera, character)
-    local positions = {}
-    local minX, maxX = math.huge, -math.huge
-    local minY, maxY = math.huge, -math.huge
-
-    for _, name in ipairs({
-        "Head", "UpperTorso", "LowerTorso",
-        "LeftHand", "RightHand", "LeftFoot", "RightFoot"
-    }) do
-        local part = character:FindFirstChild(name)
-        if part then
-            local point, onScreen = camera:WorldToViewportPoint(part.Position)
-            if onScreen and point.Z > 0 then
-                table.insert(positions, point)
-                minX = math.min(minX, point.X)
-                maxX = math.max(maxX, point.X)
-                minY = math.min(minY, point.Y)
-                maxY = math.max(maxY, point.Y)
-            end
-        end
-    end
-
-    if #positions == 0 then
-        return nil
-    end
-
-    return minX, minY, maxX - minX, maxY - minY
-end
-
 local function UpdateESP()
     local camera = workspace.CurrentCamera
+
     if not camera then
         return
     end
@@ -2799,94 +3200,47 @@ local function UpdateESP()
         end
 
         local character = player.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character
+            and character:FindFirstChildOfClass("Humanoid")
+        local root = character
+            and character:FindFirstChild("HumanoidRootPart")
 
         local distance = root
             and (root.Position - camera.CFrame.Position).Magnitude
             or math.huge
 
         if not States.ESP
-            or not humanoid or not root
+            or not humanoid
+            or not root
             or humanoid.Health <= 0
             or distance > C.ESPDistance then
+
             RemoveESP(player)
             continue
         end
 
         local data = ESPObjects[player]
+
         if data and data.Character ~= character then
             RemoveESP(player)
             data = nil
         end
+
         if not data then
             data = CreateESP(player, character)
         end
 
-        if C.ESPChams then
-            data.Highlight.FillColor = PaletteColor(C.ESPChamsColor)
-            data.Highlight.OutlineColor = PaletteColor(C.ESPChamsColor)
-            data.Highlight.Enabled = true
-        else
-            data.Highlight.FillColor = PaletteColor(C.ESPFill)
-            data.Highlight.OutlineColor = PaletteColor(C.ESPFill)
-            data.Highlight.Enabled = true
-        end
+        data.Highlight.FillColor = PaletteColor(C.ESPFill)
+        data.Highlight.OutlineColor = PaletteColor(C.ESPFill)
+        data.Highlight.Enabled = true
 
         HideESP(data)
 
-        local minX, minY, width, height = nil, nil, nil, nil
-        if C.ESPBox and data.BoxStroke then
-            minX, minY, width, height = ScreenBounds(camera, character)
-            if minX then
-                data.Box.Position = UDim2.fromOffset(minX - 3, minY - 5)
-                data.Box.Size = UDim2.fromOffset(width + 6, height + 10)
-                data.BoxStroke.Color = PaletteColor(C.ESPBoxColor)
-                data.Box.BorderColor3 = PaletteColor(C.ESPBoxColor)
-                data.Box.BackgroundTransparency =
-                    C.ESPBoxFill and 0.85 or 1
-                data.Box.Visible = true
-            end
-        end
+        local point, onScreen =
+            camera:WorldToViewportPoint(root.Position)
 
-        if C.ESPDot then
-            local head = character:FindFirstChild("Head")
-            if head then
-                local point, onScreen =
-                    camera:WorldToViewportPoint(head.Position)
-                if onScreen and point.Z > 0 then
-                    data.Dot.Position = UDim2.fromOffset(point.X, point.Y)
-                    data.Dot.Size = UDim2.fromOffset(C.ESPDotSize, C.ESPDotSize)
-                    data.Dot.BackgroundColor3 = PaletteColor(C.ESPDotColor)
-                    data.Dot.Visible = true
-                end
-            end
-        end
-
-        local point, onScreen = camera:WorldToViewportPoint(root.Position)
         if not onScreen or point.Z <= 0 then
-            if C.ESPOffscreen then
-                local direction = camera.CFrame:PointToObjectSpace(root.Position)
-                local angle = math.atan2(-direction.X, -direction.Y)
-                local radius = math.min(
-                    camera.ViewportSize.X, camera.ViewportSize.Y
-                ) * 0.42
-                local cx = camera.ViewportSize.X / 2 + math.cos(angle) * radius
-                local cy = camera.ViewportSize.Y / 2 + math.sin(angle) * radius
-
-                data.Arrow.Position = UDim2.fromOffset(cx - 10, cy - 12)
-                data.Arrow.Rotation = math.deg(angle)
-                data.Arrow.TextColor3 = PaletteColor(C.ESPArrowColor)
-                data.Arrow.Visible = true
-            end
             continue
-        end
-
-        if C.ESPArrow then
-            data.Arrow.Position = UDim2.fromOffset(point.X - 10, point.Y - 55)
-            data.Arrow.Rotation = 90
-            data.Arrow.TextColor3 = PaletteColor(C.ESPArrowColor)
-            data.Arrow.Visible = true
         end
 
         local x = point.X
@@ -2895,65 +3249,35 @@ local function UpdateESP()
 
         if C.ESPShowHealth then
             local upper = UpdateBar(
-                data.HealthBack, data.HealthFill,
-                x - 28 - C.ESPHealthWidth, y,
-                C.ESPHealthWidth, C.ESPHealthHeight,
+                data.HealthBack,
+                data.HealthFill,
+                x - 28 - C.ESPHealthWidth,
+                y,
+                C.ESPHealthWidth,
+                C.ESPHealthHeight,
                 humanoid.Health / math.max(1, humanoid.MaxHealth),
                 PaletteColor(C.ESPHealthColor)
             )
+
             top = math.min(top, upper)
         end
 
-        local shield, maximumShield, hasShield = ReadShield(player, character)
+        local shield, maximumShield, hasShield =
+            ReadShield(player, character)
+
         if C.ESPShowShield and hasShield then
             local upper = UpdateBar(
-                data.ShieldBack, data.ShieldFill,
-                x + 28, y,
-                C.ESPShieldWidth, C.ESPShieldHeight,
+                data.ShieldBack,
+                data.ShieldFill,
+                x + 28,
+                y,
+                C.ESPShieldWidth,
+                C.ESPShieldHeight,
                 shield / math.max(1, maximumShield),
                 PaletteColor(C.ESPShieldColor)
             )
+
             top = math.min(top, upper)
-        end
-
-        if C.ESPSkeleton then
-            local color = PaletteColor(C.ESPSkeletonColor)
-            for index, bone in ipairs(BONE_ORDER) do
-                local fromPart = character:FindFirstChild(bone[1])
-                local toPart = character:FindFirstChild(bone[2])
-                local line = data.Lines[index]
-
-                if fromPart and toPart then
-                    local fromPoint, fromScreen =
-                        camera:WorldToViewportPoint(fromPart.Position)
-                    local toPoint, toScreen =
-                        camera:WorldToViewportPoint(toPart.Position)
-
-                    if fromScreen and toScreen
-                        and fromPoint.Z > 0 and toPoint.Z > 0 then
-                        DrawLine(
-                            line,
-                            fromPoint.X, fromPoint.Y,
-                            toPoint.X, toPoint.Y,
-                            color, C.ESPSkeletonThickness
-                        )
-                    end
-                end
-            end
-        end
-
-        if C.ESPTracer then
-            local originX = camera.ViewportSize.X / 2
-            local originY = C.ESPTracerOrigin == "Centro"
-                and camera.ViewportSize.Y / 2
-                or camera.ViewportSize.Y
-
-            DrawLine(
-                data.Tracer,
-                originX, originY, x, y,
-                PaletteColor(C.ESPTracerColor),
-                1.5
-            )
         end
 
         local textY = top - 48
@@ -2961,20 +3285,33 @@ local function UpdateESP()
 
         if C.ESPShowWeapon and tool then
             local weaponY = top - C.ESPWeaponHeight - 6
-            DrawWeapon(data, x, weaponY, PaletteColor(C.ESPWeaponColor))
+
+            DrawWeapon(
+                data,
+                x,
+                weaponY,
+                PaletteColor(C.ESPWeaponColor)
+            )
+
             textY = weaponY - 48
         end
 
         local lines = {}
+
         if C.ESPShowName then
             table.insert(lines, player.DisplayName)
         end
+
         if C.ESPShowDistance then
-            table.insert(lines, math.floor(distance) .. " studs")
+            table.insert(
+                lines,
+                math.floor(distance) .. " studs"
+            )
         end
 
         if #lines > 0 then
-            data.Text.Position = UDim2.fromOffset(x - 130, textY)
+            data.Text.Position =
+                UDim2.fromOffset(x - 130, textY)
             data.Text.Text = table.concat(lines, "\n")
             data.Text.TextSize = C.ESPNameSize
             data.Text.TextColor3 = PaletteColor(C.ESPName)
@@ -2983,24 +3320,26 @@ local function UpdateESP()
     end
 end
 
--- SPAWNER
 local function ClearSpawned()
     for _, object in ipairs(Spawned) do
         if object and object.Parent then
             object:Destroy()
         end
     end
+
     table.clear(Spawned)
 end
 
 Connect(SpawnObject.MouseButton1Click, function()
     local camera = workspace.CurrentCamera
+
     if not camera or #Spawned >= 100 then
         return
     end
 
     local className = "Part"
     local shape
+
     if C.SpawnShape == "Rampa" then
         className = "WedgePart"
     elseif C.SpawnShape == "Pelota" then
@@ -3024,13 +3363,16 @@ Connect(SpawnObject.MouseButton1Click, function()
     end
 
     object.CFrame = CFrame.new(
-        camera.CFrame.Position + camera.CFrame.LookVector * C.SpawnDistance
+        camera.CFrame.Position
+        + camera.CFrame.LookVector * C.SpawnDistance
     )
+
     table.insert(Spawned, object)
 end)
 
 Connect(DeleteObject.MouseButton1Click, function()
     local object = table.remove(Spawned)
+
     if object then
         object:Destroy()
     end
@@ -3039,18 +3381,29 @@ end)
 Connect(ClearObjects.MouseButton1Click, ClearSpawned)
 
 Connect(SpawnVehicle.MouseButton1Click, function()
-    AdapterCall({"SpawnVehicle"}, C.VehicleName)
+    local ok, message = AdapterCall(
+        {"SpawnVehicle"},
+        C.VehicleName
+    )
+
+    Notify(
+        ok and "Vehiculo solicitado." or tostring(message),
+        not ok
+    )
 end)
 
 Connect(SaveWaypoint.MouseButton1Click, function()
     local root = Parts(LP.Character)
+
     if root then
         Waypoint = root.CFrame
+        Notify("Posicion guardada.", false)
     end
 end)
 
 Connect(UseWaypoint.MouseButton1Click, function()
     local root = Parts(LP.Character)
+
     if root and Waypoint then
         MoveRoot(root, Waypoint + Vector3.new(0, 3, 0))
     end
@@ -3061,187 +3414,97 @@ Connect(ClearWaypoint.MouseButton1Click, function()
 end)
 
 Connect(Mouse.Button1Down, function()
-    if not States["Click TP"] or not UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+    if not States["Click TP"]
+        or not UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
         return
     end
+
     local root = Parts(LP.Character)
+
     if root and Mouse.Hit then
-        MoveRoot(root, CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0)))
+        MoveRoot(
+            root,
+            CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0))
+        )
     end
 end)
 
--- DINERO
 Connect(LocalMoney.MouseButton1Click, function()
     local stats = LP:FindFirstChild("leaderstats")
+
     if not stats then
-        Notify("Sin leaderstats. Usa Net o ATM.", true)
-        return
-    end
-    for _, stat in ipairs(stats:GetDescendants()) do
-        if stat:IsA("IntValue") or stat:IsA("NumberValue") then
-            stat.Value = C.MoneyAmount
-        end
-    end
-    Notify("Dinero visual seteado.", false)
-end)
-
-Connect(ServerMoney.MouseButton1Click, function()
-    if type(Net) ~= "table" then
-        Notify("Net no cargado.", true)
-        return
-    end
-    pcall(Net.send, "ATM", "deposit", C.MoneyAmount)
-    pcall(Net.send, "ATMDeposit", C.MoneyAmount)
-    pcall(Net.send, "bank_deposit", C.MoneyAmount)
-    pcall(Net.send, "atm_deposit", C.MoneyAmount)
-    Notify("Enviado por Net: ATM/deposit.", false)
-end)
-
-Connect(ATMPageButton.MouseButton1Click, function()
-    if type(Net) ~= "table" then
-        return
-    end
-    pcall(Net.send, "ATM", "open")
-    pcall(Net.send, "open_atm")
-    Notify("ATM abierto via Net intentado.", false)
-end)
-
--- CAJAS
-local function FindCrates()
-    local crates = {}
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        if desc:IsA("Model") and desc.Name:lower():find("crate", 1, true) then
-            local price = desc:GetAttribute("Price")
-                or desc:GetAttribute("price")
-                or desc:GetAttribute("Cost")
-                or 0
-            table.insert(crates, {Model = desc, Price = tonumber(price) or 0})
-        end
-    end
-    return crates
-end
-
-local function FirePromptsNear(position, radius)
-    radius = radius or 12
-    local fired = 0
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        if desc:IsA("ProximityPrompt") and desc.Enabled then
-            local parent = desc.Parent
-            local parentPos = parent:IsA("BasePart") and parent.Position
-                or parent:IsA("Model")
-                and parent.PrimaryPart and parent.PrimaryPart.Position
-
-            if parentPos and (parentPos - position).Magnitude <= radius then
-                pcall(function()
-                    ProximityPromptService.PromptTriggered:Fire
-                        or desc:InputHoldBegin()
-                end)
-
-                pcall(function()
-                    fireproximityprompt(desc)
-                    fired += 1
-                end)
-
-                pcall(function()
-                    desc:InputHoldBegin()
-                    desc:InputHoldEnd()
-                end)
-            end
-        end
-    end
-    return fired
-end
-
-Connect(OpenBestCrate.MouseButton1Click, function()
-    local crates = FindCrates()
-    table.sort(crates, function(a, b)
-        return a.Price > b.Price
-    end)
-
-    if #crates == 0 then
-        Notify("Sin cajas detectadas.", true)
+        Notify("No hay leaderstats.", true)
         return
     end
 
-    local best = crates[1]
-    local root = Parts(LP.Character)
+    local query = C.MoneyStat:lower()
 
-    if root and best.Model.PrimaryPart then
-        MoveRoot(root, best.Model.PrimaryPart.CFrame + Vector3.new(0, 4, 0))
-    end
-
-    task.wait(0.35)
-
-    if type(Net) == "table" then
-        pcall(Net.send, "open_crate", best.Model.Name)
-    end
-
-    local fired = 0
-    if root then
-        fired = FirePromptsNear(root.Position, 15)
-    end
-
-    Notify(
-        "Mejor caja (" .. math.floor(best.Price) .. ") | prompts: " .. fired,
-        false
-    )
-end)
-
-Connect(OpenNamedCrate.MouseButton1Click, function()
-    local query = C.CrateName:lower()
     if query == "" then
-        Notify("Escribe nombre caja.", true)
-        return
+        for _, stat in ipairs(stats:GetChildren()) do
+            local name = stat.Name:lower()
+
+            if name:find("cash", 1, true)
+                or name:find("money", 1, true)
+                or name:find("coin", 1, true)
+                or name:find("gold", 1, true)
+                or name:find("dinero", 1, true) then
+                query = name
+                break
+            end
+        end
     end
 
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        if desc:IsA("Model")
-            and desc.Name:lower():find(query, 1, true) then
+    for _, stat in ipairs(stats:GetDescendants()) do
+        if (
+            stat:IsA("IntValue")
+            or stat:IsA("NumberValue")
+            or stat:IsA("StringValue")
+        ) and stat.Name:lower():find(query, 1, true) then
 
-            local root = Parts(LP.Character)
-            if root and desc.PrimaryPart then
-                MoveRoot(root, desc.PrimaryPart.CFrame + Vector3.new(0, 4, 0))
-            end
-            task.wait(0.3)
-            if root then
-                FirePromptsNear(root.Position, 15)
-            end
-            Notify("Caja " .. desc.Name .. " solicitada.", false)
+            pcall(function()
+                if stat:IsA("StringValue") then
+                    stat.Value = tostring(C.MoneyAmount)
+                else
+                    stat.Value = C.MoneyAmount
+                end
+            end)
+
+            Notify(
+                "Dinero visual cambiado. No es dinero real del servidor.",
+                true
+            )
             return
         end
     end
-    Notify("Caja no encontrada.", true)
+
+    Notify("Leaderstat no encontrado.", true)
 end)
 
-Connect(PromptNearest.MouseButton1Click, function()
-    local root = Parts(LP.Character)
-    if not root then
-        return
-    end
-    local fired = FirePromptsNear(root.Position, 25)
-    Notify("Prompts disparados: " .. fired, false)
+Connect(ServerMoney.MouseButton1Click, function()
+    local ok, message = AdapterCall(
+        {"SetMoney", "GiveMoney", "AddMoney"},
+        C.MoneyAmount,
+        C.MoneyStat
+    )
+
+    Notify(
+        ok
+            and "Dinero solicitado al adaptador."
+            or tostring(message),
+        not ok
+    )
 end)
 
-Connect(PromptAll.MouseButton1Click, function()
-    local fired = 0
-    for _, desc in ipairs(workspace:GetDescendants()) do
-        if desc:IsA("ProximityPrompt") and desc.Enabled then
-            pcall(function()
-                fireproximityprompt(desc)
-                fired += 1
-            end)
-        end
-    end
-    Notify("Prompts totales disparados: " .. fired, false)
-end)
+Connect(OpenCrate.MouseButton1Click, function()
+    local ok, message = AdapterCall(
+        {"OpenBestCrate", "OpenCrate"},
+        C.CrateName
+    )
 
-Connect(BuyNamedWeapon.MouseButton1Click, function()
-    local tool = FindTool(C.WeaponName)
-    if tool then
-        GiveTool(tool, true)
-    else
-        Notify("Arma no encontrada.", true)
-    end
+    Notify(
+        ok and "Caja solicitada." or tostring(message),
+        not ok
+    )
 end)
 
 -- SKINS
@@ -3249,6 +3512,28 @@ local SkinFolder = "UniversalControlV4Skins"
 local SkinMemory = {}
 local CurrentSkin
 local OriginalSkin
+
+local NumericSkin = {
+    "Face", "Head", "Torso",
+    "LeftArm", "RightArm", "LeftLeg", "RightLeg",
+    "Shirt", "Pants", "GraphicTShirt",
+    "BodyTypeScale", "DepthScale", "HeadScale",
+    "HeightScale", "ProportionScale", "WidthScale",
+    "ClimbAnimation", "FallAnimation", "IdleAnimation",
+    "JumpAnimation", "MoodAnimation", "RunAnimation",
+    "SwimAnimation", "WalkAnimation"
+}
+
+local AccessorySkin = {
+    "HatAccessory", "HairAccessory", "BackAccessory",
+    "FaceAccessory", "FrontAccessory", "NeckAccessory",
+    "ShouldersAccessory", "WaistAccessory"
+}
+
+local ColorSkin = {
+    "HeadColor", "LeftArmColor", "RightArmColor",
+    "LeftLegColor", "RightLegColor", "TorsoColor"
+}
 
 local function ColorData(color)
     return {
@@ -3258,211 +3543,641 @@ local function ColorData(color)
     }
 end
 
-local function ReadSkin(humanoid)
-    if not humanoid then
-        return nil
-    end
-    local ok, description = pcall(function()
-        return humanoid:GetAppliedDescription()
-    end)
-
-    if not ok or not description then
-        return nil
-    end
-
+local function SerializeDescription(description)
     local data = {}
-    for _, prop in ipairs({
-        "Face", "Head", "Shirt", "Pants", "GraphicTShirt",
-        "HeightScale", "WidthScale", "HeadScale",
-        "BodyTypeScale", "ProportionScale", "DepthScale",
-        "HatAccessory", "HairAccessory"
-    }) do
-        pcall(function()
-            data[prop] = description[prop]
+
+    for _, property in ipairs(NumericSkin) do
+        local ok, value = pcall(function()
+            return description[property]
         end)
+
+        if ok and type(value) == "number" then
+            data[property] = value
+        end
     end
 
-    for _, prop in ipairs({
-        "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor",
-        "LeftLegColor", "RightLegColor"
-    }) do
-        pcall(function()
-            data[prop] = ColorData(description[prop])
+    for _, property in ipairs(AccessorySkin) do
+        local ok, value = pcall(function()
+            return description[property]
         end)
+
+        if ok and type(value) == "string" then
+            data[property] = value
+        end
     end
 
-    local char = humanoid.Parent
-    if char then
-        for _, part in ipairs(char:GetChildren()) do
-            if part:IsA("BasePart") and part.Name:lower():find("color") then
-                data["Attr_" .. part.Name] = ColorData(part.Color)
-            end
+    for _, property in ipairs(ColorSkin) do
+        local ok, value = pcall(function()
+            return description[property]
+        end)
+
+        if ok and typeof(value) == "Color3" then
+            data[property] = ColorData(value)
         end
     end
 
     return data
 end
 
+local function ReadSkin(humanoid)
+    if not humanoid then
+        return nil
+    end
+
+    local ok, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+
+    return ok and SerializeDescription(description) or nil
+end
+
 local function MakeDescription(data)
     local description = Instance.new("HumanoidDescription")
-    for key, value in pairs(data) do
-        if type(value) == "number" and description[key] ~= nil then
-            pcall(function() description[key] = value end)
-        elseif type(value) == "string"
-            and description[key] ~= nil then
-            pcall(function() description[key] = value end)
-        elseif type(value) == "table" and #value == 3 then
+
+    for _, property in ipairs(NumericSkin) do
+        if type(data[property]) == "number" then
             pcall(function()
-                description[key] = Color3.fromRGB(value[1], value[2], value[3])
+                description[property] = data[property]
             end)
         end
     end
+
+    for _, property in ipairs(AccessorySkin) do
+        if type(data[property]) == "string" then
+            pcall(function()
+                description[property] = data[property]
+            end)
+        end
+    end
+
+    for _, property in ipairs(ColorSkin) do
+        local color = data[property]
+
+        if type(color) == "table" and #color == 3 then
+            pcall(function()
+                description[property] = Color3.fromRGB(
+                    color[1],
+                    color[2],
+                    color[3]
+                )
+            end)
+        end
+    end
+
     return description
 end
 
 local function ApplySkin(data, remember)
     local humanoid = GetHumanoid()
-    if not humanoid or humanoid.Health <= 0 or type(data) ~= "table" then
+
+    if not humanoid
+        or humanoid.Health <= 0
+        or type(data) ~= "table" then
+        Notify("Personaje o skin no disponible.", true)
         return false
     end
-    local ok = pcall(function()
+
+    local ok, err = pcall(function()
         humanoid:ApplyDescription(MakeDescription(data))
     end)
+
     if ok then
         if remember ~= false then
             CurrentSkin = DeepCopy(data)
         end
-        Notify("Skin aplicada.", false)
+
+        Notify("Skin aplicada localmente.", false)
         return true
     end
+
+    Notify(tostring(err), true)
     return false
 end
 
-Connections = Connections
+pcall(function()
+    if type(makefolder) == "function"
+        and type(isfolder) == "function"
+        and not isfolder(SkinFolder) then
+        makefolder(SkinFolder)
+    end
+end)
 
-TextControl(CopySkinPage, "SkinTarget", "Jugador", "Nombre")
+TextControl(CopySkinPage, "SkinTarget", "Jugador a copiar", "Nombre o parte")
 Bool(CopySkinPage, "KeepSkin", "Reaplicar al reaparecer")
-local CopySkin = Button(CopySkinPage, "Copiar skin", "Accent")
-local RestoreSkin = Button(CopySkinPage, "Restaurar original", "Warn")
+
+local CopySkin = Button(CopySkinPage, "Copiar y equipar skin", "Accent")
+local RestoreSkin = Button(CopySkinPage, "Restaurar apariencia original", "Warn")
+
+C.EditorShirt = "0"
+C.EditorPants = "0"
+C.EditorFace = "0"
+C.EditorHair = ""
+
+TextControl(EditSkinPage, "EditorShirt", "ID de camisa", "0")
+TextControl(EditSkinPage, "EditorPants", "ID de pantalones", "0")
+TextControl(EditSkinPage, "EditorFace", "ID de cara", "0")
+TextControl(EditSkinPage, "EditorHair", "IDs de pelo", "Separados por comas")
+TextControl(EditSkinPage, "SkinName", "Nombre de skin", "Mi skin")
+
+local CaptureEditor = Button(EditSkinPage, "Cargar apariencia actual", "Button")
+local ApplyEditor = Button(EditSkinPage, "Aplicar editor", "Accent")
+local SaveSkin = Button(EditSkinPage, "Guardar skin", "Good")
+
+local function EditorData()
+    local data = DeepCopy(
+        ReadSkin(GetHumanoid()) or OriginalSkin or {}
+    )
+
+    data.Shirt = tonumber(C.EditorShirt) or 0
+    data.Pants = tonumber(C.EditorPants) or 0
+    data.Face = tonumber(C.EditorFace) or 0
+    data.HairAccessory = C.EditorHair
+
+    return data
+end
+
+Connect(CaptureEditor.MouseButton1Click, function()
+    local data = ReadSkin(GetHumanoid())
+
+    if not data then
+        return
+    end
+
+    C.EditorShirt = tostring(data.Shirt or 0)
+    C.EditorPants = tostring(data.Pants or 0)
+    C.EditorFace = tostring(data.Face or 0)
+    C.EditorHair = tostring(data.HairAccessory or "")
+    RefreshControls()
+end)
+
+Connect(ApplyEditor.MouseButton1Click, function()
+    ApplySkin(EditorData(), true)
+end)
 
 Connect(CopySkin.MouseButton1Click, function()
     local player = FindPlayer(C.SkinTarget)
+
     if not player then
-        Notify("No encontrado.", true)
+        Notify("Jugador no encontrado.", true)
         return
     end
+
     local _, humanoid = Parts(player.Character)
     local data = ReadSkin(humanoid)
+
+    if not data then
+        local ok, description = pcall(function()
+            return Players:GetHumanoidDescriptionFromUserId(player.UserId)
+        end)
+
+        if ok then
+            data = SerializeDescription(description)
+        end
+    end
+
     if data then
         ApplySkin(data, true)
+    else
+        Notify("No se pudo obtener la apariencia.", true)
     end
 end)
 
 Connect(RestoreSkin.MouseButton1Click, function()
     if OriginalSkin then
         ApplySkin(OriginalSkin, false)
+        CurrentSkin = nil
+    else
+        Notify("Todavia no hay apariencia original guardada.", true)
     end
 end)
 
--- TEMAS / INTERFAZ
-local ThemeButton = Button(ThemePage, "", "Accent")
-local AccentButton = Button(ThemePage, "", "Accent")
-Bool(ThemePage, "UIGradient", "Gradientes")
-Number(CustomizePage, "UIScale", "Escala", 0.7, 1.25)
-Number(CustomizePage, "UITransparency", "Transparencia", 0, 0.6)
-local ApplyAppearance = Button(CustomizePage, "Aplicar", "Accent")
+Label(
+    GallerySkinPage,
+    "Presets locales de colores. No conceden articulos del catalogo.",
+    30
+)
 
-local MenuKeyButton = Button(MenuPage, "", "Button")
-local ClearMenuKey = Button(MenuPage, "Quitar tecla", "Danger")
-local Panic = Button(MenuPage, "PANICO", "Danger")
+local SkinPresets = {
+    {"Militar", 0.28, 0.50, 0.38},
+    {"Futurista", 0.50, 0.85, 0.95},
+    {"Guerrero", 0.00, 0.75, 0.52},
+    {"Casual", 0.60, 0.30, 0.85},
+    {"Deportiva", 0.14, 0.80, 0.95},
+    {"Terror", 0.78, 0.50, 0.34},
+    {"Oscura", 0.72, 0.38, 0.24},
+    {"Navidad", 0.00, 0.80, 0.65},
+    {"Sakura", 0.93, 0.45, 0.90},
+    {"Toxica", 0.25, 1.00, 0.70}
+}
 
-local function SyncMenuKey()
-    MenuKeyButton.Text = "Mostrar/ocultar: " .. (MenuKey and MenuKey.Name or "ninguna")
+for _, preset in ipairs(SkinPresets) do
+    for index = 1, 3 do
+        local button = Button(
+            GallerySkinPage,
+            preset[1] .. " " .. index,
+            "Button"
+        )
+
+        Connect(button.MouseButton1Click, function()
+            local data = DeepCopy(OriginalSkin or {})
+            local primary = Color3.fromHSV(
+                (preset[2] + index * 0.025) % 1,
+                preset[3],
+                preset[4]
+            )
+
+            local secondary = Color3.fromHSV(
+                (preset[2] + 0.45) % 1,
+                preset[3],
+                math.max(0.08, preset[4] * 0.45)
+            )
+
+            data.Shirt = 0
+            data.Pants = 0
+            data.GraphicTShirt = 0
+
+            for _, property in ipairs({
+                "HeadColor", "LeftArmColor",
+                "RightArmColor", "TorsoColor"
+            }) do
+                data[property] = ColorData(primary)
+            end
+
+            data.LeftLegColor = ColorData(secondary)
+            data.RightLegColor = ColorData(secondary)
+            data.HeightScale = 0.95 + index * 0.05
+
+            ApplySkin(data, true)
+        end)
+    end
 end
 
--- DECORACION
+TextControl(SavedSkinPage, "SkinName", "Nombre de skin guardada", "Mi skin")
+
+local LoadSavedSkin = Button(
+    SavedSkinPage,
+    "Cargar skin con el nombre escrito",
+    "Accent"
+)
+
+local DeleteSavedSkin = Button(
+    SavedSkinPage,
+    "Borrar skin con el nombre escrito",
+    "Danger"
+)
+
+local RefreshSavedSkins = Button(
+    SavedSkinPage,
+    "Actualizar lista",
+    "Button"
+)
+
+local SavedSkinList = New("ScrollingFrame", {
+    Size = UDim2.new(1, -4, 0, 280),
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    BorderSizePixel = 0
+}, SavedSkinPage)
+
+Paint(SavedSkinList, "BackgroundColor3", "Panel")
+Corner(SavedSkinList)
+
+New("UIListLayout", {
+    Padding = UDim.new(0, 5),
+    SortOrder = Enum.SortOrder.Name
+}, SavedSkinList)
+
+local function RefreshSavedSkinList()
+    for _, child in ipairs(SavedSkinList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local names = {}
+    local seen = {}
+
+    for name in pairs(SkinMemory) do
+        seen[name] = true
+        table.insert(names, name)
+    end
+
+    if type(listfiles) == "function" then
+        pcall(function()
+            for _, path in ipairs(listfiles(SkinFolder)) do
+                local name = path:match("([^/\\]+)%.json$")
+
+                if name and not seen[name] then
+                    seen[name] = true
+                    table.insert(names, name)
+                end
+            end
+        end)
+    end
+
+    table.sort(names)
+
+    for _, name in ipairs(names) do
+        local button = Button(SavedSkinList, "Cargar: " .. name, "Button")
+        button.Size = UDim2.new(1, -12, 0, 31)
+
+        Connect(button.MouseButton1Click, function()
+            local encoded = SkinMemory[name]
+
+            if not encoded and type(readfile) == "function" then
+                pcall(function()
+                    encoded = readfile(SkinFolder .. "/" .. name .. ".json")
+                end)
+            end
+
+            if encoded then
+                local ok, data = pcall(function()
+                    return HTTP:JSONDecode(encoded)
+                end)
+
+                if ok then
+                    ApplySkin(data, true)
+                end
+            end
+        end)
+    end
+end
+
+Connect(SaveSkin.MouseButton1Click, function()
+    local name = CleanName(C.SkinName)
+
+    if name == "" then
+        Notify("Escribe un nombre.", true)
+        return
+    end
+
+    local encoded = HTTP:JSONEncode(EditorData())
+    SkinMemory[name] = encoded
+
+    if type(writefile) == "function" then
+        local ok, err = pcall(function()
+            writefile(SkinFolder .. "/" .. name .. ".json", encoded)
+        end)
+
+        if not ok then
+            Notify("Guardada solo en sesion: " .. tostring(err), true)
+            return
+        end
+    end
+
+    RefreshSavedSkinList()
+    Notify("Skin guardada: " .. name, false)
+end)
+
+Connect(LoadSavedSkin.MouseButton1Click, function()
+    local name = CleanName(C.SkinName)
+    local encoded = SkinMemory[name]
+
+    if not encoded and type(readfile) == "function" then
+        pcall(function()
+            encoded = readfile(SkinFolder .. "/" .. name .. ".json")
+        end)
+    end
+
+    if not encoded then
+        Notify("Skin no encontrada.", true)
+        return
+    end
+
+    local ok, data = pcall(function()
+        return HTTP:JSONDecode(encoded)
+    end)
+
+    if ok then
+        ApplySkin(data, true)
+    end
+end)
+
+Connect(DeleteSavedSkin.MouseButton1Click, function()
+    local name = CleanName(C.SkinName)
+    SkinMemory[name] = nil
+
+    if type(delfile) == "function" then
+        pcall(function()
+            delfile(SkinFolder .. "/" .. name .. ".json")
+        end)
+    end
+
+    RefreshSavedSkinList()
+    Notify("Skin eliminada.", false)
+end)
+
+Connect(RefreshSavedSkins.MouseButton1Click, RefreshSavedSkinList)
+
+-- INTERFAZ
+local ThemeButton = Button(ThemePage, "", "Accent")
+local AccentButton = Button(ThemePage, "", "Accent")
+
+Bool(ThemePage, "UIGradient", "Gradientes")
+
+Label(
+    ThemePage,
+    "Los temas cambian colores, decoracion, redondeado y grosor de bordes.",
+    35
+)
+
+Number(CustomizePage, "UIScale", "Escala", 0.7, 1.25)
+Number(CustomizePage, "UITransparency", "Transparencia", 0, 0.6)
+
+local ApplyAppearance = Button(
+    CustomizePage,
+    "Aplicar escala y transparencia",
+    "Accent"
+)
+
+local MenuKeyButton = Button(MenuPage, "", "Button")
+local ClearMenuKey = Button(MenuPage, "Quitar tecla del menu", "Danger")
+local Panic = Button(MenuPage, "PANICO: restaurar y cerrar", "Danger")
+
+local function SyncMenuKey()
+    MenuKeyButton.Text =
+        "Mostrar/ocultar: "
+        .. (MenuKey and MenuKey.Name or "ninguna")
+end
+
 local BackImage = New("ImageLabel", {
     Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1, Image = "",
+    BackgroundTransparency = 1,
+    Image = "",
     ImageTransparency = C.ImageTransparency,
-    ScaleType = Enum.ScaleType.Crop, Active = false, ZIndex = 0
+    ScaleType = Enum.ScaleType.Crop,
+    Active = false,
+    ZIndex = 0
 }, Main)
+
 Corner(BackImage, 14)
+
+local HeaderImage = New("ImageLabel", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Image = "",
+    ImageTransparency = 0.55,
+    ScaleType = Enum.ScaleType.Crop,
+    Active = false,
+    ZIndex = 2
+}, Top)
+
+Corner(HeaderImage, 14)
+
+local CornerImage = New("ImageLabel", {
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -10, 1, -28),
+    Size = UDim2.fromOffset(120, 120),
+    BackgroundTransparency = 1,
+    Image = "",
+    ImageTransparency = 0.35,
+    ScaleType = Enum.ScaleType.Fit,
+    Active = false,
+    ZIndex = 2
+}, Main)
+
+local PatternLayer = New("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Active = false,
+    ZIndex = 1
+}, Main)
 
 local HeaderSticker = New("TextLabel", {
     AnchorPoint = Vector2.new(1, 0.5),
     Position = UDim2.new(1, -105, 0.5, 0),
     Size = UDim2.fromOffset(210, 36),
-    BackgroundTransparency = 1, Text = C.StickerText, TextSize = 12,
-    Font = Enum.Font.GothamBlack, TextTransparency = 0.35,
-    TextWrapped = true, Active = false, ZIndex = 3
+    BackgroundTransparency = 1,
+    Text = C.StickerText,
+    TextSize = 13,
+    Font = Enum.Font.GothamBlack,
+    TextTransparency = 0.35,
+    TextWrapped = true,
+    Active = false,
+    ZIndex = 3
 }, Top)
-Paint(HeaderSticker, "TextColor3", "Accent")
 
-local PatternLayer = New("Frame", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1, Active = false, ZIndex = 1
-}, Main)
+Paint(HeaderSticker, "TextColor3", "Accent")
 
 local DecorationNodes = {}
 local DecorationBase = {}
+
 for index = 1, 40 do
     local isLine = index % 3 == 0
     local node
+
     if isLine then
         node = New("Frame", {
             Position = UDim2.fromScale(
-                ((index * 37) % 100) / 100, ((index * 61) % 100) / 100
+                ((index * 37) % 100) / 100,
+                ((index * 61) % 100) / 100
             ),
-            Size = UDim2.fromOffset(20 + (index * 13) % 100, 2 + index % 4),
-            BorderSizePixel = 0, Rotation = (index * 29) % 180,
-            Active = false, ZIndex = 1
+            Size = UDim2.fromOffset(
+                20 + (index * 13) % 100,
+                2 + index % 4
+            ),
+            BorderSizePixel = 0,
+            Rotation = (index * 29) % 180,
+            Active = false,
+            ZIndex = 1
         }, PatternLayer)
     else
         node = New("TextLabel", {
             Position = UDim2.fromScale(
-                ((index * 37) % 100) / 100, ((index * 61) % 100) / 100
+                ((index * 37) % 100) / 100,
+                ((index * 61) % 100) / 100
             ),
             Size = UDim2.fromOffset(170, 30),
-            BackgroundTransparency = 1, Text = "",
+            BackgroundTransparency = 1,
+            Text = "",
             TextSize = 9 + index % 8,
-            Font = index % 2 == 0 and Enum.Font.GothamBlack or Enum.Font.Code,
-            Rotation = (index * 23) % 70 - 35, Active = false, ZIndex = 1
+            Font = index % 2 == 0
+                and Enum.Font.GothamBlack
+                or Enum.Font.Code,
+            Rotation = (index * 23) % 70 - 35,
+            Active = false,
+            ZIndex = 1
         }, PatternLayer)
     end
-    DecorationNodes[index] = {Object = node, IsLine = isLine, Phase = index * 0.47}
+
+    DecorationNodes[index] = {
+        Object = node,
+        IsLine = isLine,
+        Phase = index * 0.47
+    }
+
     DecorationBase[node] = node.Position
 end
 
 local function NormalizeImageID(value)
     value = tostring(value or "")
     local id = value:match("(%d+)")
+
     if not id or id == "0" then
         return ""
     end
+
     return "rbxassetid://" .. id
 end
 
-local function RefreshAppearance()
+RefreshAppearance = function()
     local theme = Themes[C.Theme]
-    ThemeButton.Text = "Tema: " .. theme.Name .. " (" .. C.Theme .. "/" .. #Themes .. ")"
-    AccentButton.Text = C.Accent == 0 and "Acento: tema" or "Acento: " .. Palette[C.Accent][1]
+
+    ThemeButton.Text =
+        "Tema: "
+        .. theme.Name
+        .. " ("
+        .. C.Theme
+        .. "/"
+        .. #Themes
+        .. ")"
+
+    AccentButton.Text = C.Accent == 0
+        and "Acento: tema"
+        or "Acento: " .. Palette[C.Accent][1]
+
+    Decoration.Text = theme.Decoration
+    Decoration.Visible = C.Decorations
+
     Watermark.Text = "UC4 | " .. theme.Name
     MainStroke.Thickness = theme.BorderSize
     ScaleObject.Scale = C.UIScale
     Main.BackgroundTransparency = C.UITransparency
     MainGradient.Enabled = C.UIGradient
     TopGradient.Enabled = C.UIGradient
+
     BackImage.Image = NormalizeImageID(C.BackgroundImage)
-    BackImage.Visible = C.Decorations and BackImage.Image ~= ""
+    HeaderImage.Image = NormalizeImageID(C.HeaderImage)
+    CornerImage.Image = NormalizeImageID(C.CornerImage)
+
+    BackImage.Visible =
+        C.Decorations and BackImage.Image ~= ""
+
+    HeaderImage.Visible =
+        C.Decorations and HeaderImage.Image ~= ""
+
+    CornerImage.Visible =
+        C.Decorations and CornerImage.Image ~= ""
+
     BackImage.ImageTransparency = C.ImageTransparency
+    HeaderImage.ImageTransparency =
+        math.min(0.95, C.ImageTransparency * 0.7)
+
+    CornerImage.ImageTransparency =
+        math.max(0.05, C.ImageTransparency - 0.35)
+
     HeaderSticker.Text = C.StickerText
     HeaderSticker.Visible = C.Decorations
-    HeaderSticker.TextTransparency = math.max(0.15, C.DecorationTransparency - 0.25)
+    HeaderSticker.TextTransparency =
+        math.max(0.15, C.DecorationTransparency - 0.25)
 
     for index, entry in ipairs(DecorationNodes) do
         local object = entry.Object
-        local visible = C.Decorations and index <= C.DecorationDensity
+        local visible =
+            C.Decorations
+            and index <= C.DecorationDensity
+
         if C.DecorationStyle == "Minimo" then
             visible = visible and index <= 5
         elseif C.DecorationStyle == "Simbolos"
@@ -3471,14 +4186,19 @@ local function RefreshAppearance()
         elseif C.DecorationStyle == "Lineas" then
             visible = visible and entry.IsLine
         end
+
         object.Visible = visible
         object.Position = DecorationBase[object]
 
         if entry.IsLine then
             object.BackgroundColor3 = TC("Accent")
-            object.BackgroundTransparency = math.min(0.98, C.DecorationTransparency + 0.12)
+            object.BackgroundTransparency =
+                math.min(0.98, C.DecorationTransparency + 0.12)
         else
-            object.Text = C.DecorationStyle == "Etiquetas" and C.StickerText or theme.Decoration
+            object.Text = C.DecorationStyle == "Etiquetas"
+                and C.StickerText
+                or theme.Decoration
+
             object.TextColor3 = TC("Accent")
             object.TextTransparency = C.DecorationTransparency
         end
@@ -3493,14 +4213,18 @@ end
 
 local function ApplyTheme()
     for _, entry in ipairs(Painted) do
-        local object, property, key = entry[1], entry[2], entry[3]
+        local object, property, key =
+            entry[1], entry[2], entry[3]
+
         if object and object.Parent then
             object[property] = TC(key)
         end
     end
+
     for _, name in ipairs(FeatureOrder) do
         SyncFeature(name)
     end
+
     RefreshAppearance()
 end
 
@@ -3511,7 +4235,11 @@ end)
 
 Connect(AccentButton.MouseButton1Click, function()
     C.Accent += 1
-    if C.Accent > #Palette then C.Accent = 0 end
+
+    if C.Accent > #Palette then
+        C.Accent = 0
+    end
+
     ApplyTheme()
 end)
 
@@ -3530,61 +4258,473 @@ end)
 
 SyncMenuKey()
 
-Bool(ThemePage, "Decorations", "Decoracion")
+Bool(ThemePage, "Decorations", "Activar decoracion")
 Bool(ThemePage, "DecorationAnimation", "Animar decoracion")
-Choice(ThemePage, "DecorationStyle", "Estilo", {"Mixto", "Simbolos", "Lineas", "Etiquetas", "Minimo"})
-Number(ThemePage, "DecorationDensity", "Cantidad adornos", 0, 40)
-Number(ThemePage, "DecorationTransparency", "Transparencia adornos", 0.15, 0.95)
-TextControl(ThemePage, "StickerText", "Texto sticker", "UC4")
-TextControl(CustomizePage, "BackgroundImage", "ID imagen fondo", "rbxassetid")
-Number(CustomizePage, "ImageTransparency", "Transparencia imagen", 0, 0.95)
 
-local RandomTheme = Button(ThemePage, "Tema aleatorio", "Warn")
+Choice(
+    ThemePage,
+    "DecorationStyle",
+    "Estilo",
+    {"Mixto", "Simbolos", "Lineas", "Etiquetas", "Minimo"}
+)
+
+Number(
+    ThemePage,
+    "DecorationDensity",
+    "Cantidad de adornos",
+    0,
+    40
+)
+
+Number(
+    ThemePage,
+    "DecorationTransparency",
+    "Transparencia de adornos",
+    0.15,
+    0.95
+)
+
+TextControl(
+    ThemePage,
+    "StickerText",
+    "Texto del sticker",
+    "UC4 // CUSTOM"
+)
+
+TextControl(
+    CustomizePage,
+    "BackgroundImage",
+    "ID imagen de fondo",
+    "ID de imagen de Roblox"
+)
+
+TextControl(
+    CustomizePage,
+    "HeaderImage",
+    "ID imagen de cabecera",
+    "ID de imagen de Roblox"
+)
+
+TextControl(
+    CustomizePage,
+    "CornerImage",
+    "ID imagen de esquina",
+    "ID de imagen de Roblox"
+)
+
+Number(
+    CustomizePage,
+    "ImageTransparency",
+    "Transparencia de imagenes",
+    0,
+    0.95
+)
+
+Label(
+    CustomizePage,
+    "Las imagenes usan IDs de imagenes o decals de Roblox. Deja el campo vacio para desactivarlas y pulsa Aplicar escala y transparencia.",
+    48
+)
+
+local RandomTheme = Button(
+    ThemePage,
+    "Tema aleatorio",
+    "Warn"
+)
+
+local RandomDecoration = Button(
+    ThemePage,
+    "Decoracion aleatoria",
+    "Accent"
+)
+
 Connect(RandomTheme.MouseButton1Click, function()
     C.Theme = math.random(1, #Themes)
     ApplyTheme()
 end)
 
--- BUSQUEDA GLOBAL
-Connect(SearchBox:GetPropertyChangedSignal("Text"), function()
-    local query = SearchBox.Text:lower()
-    for _, entry in ipairs(FeatureRows) do
-        entry.Row.Visible = query == ""
-            or entry.Name:lower():find(query, 1, true) ~= nil
+Connect(RandomDecoration.MouseButton1Click, function()
+    local styles = {
+        "Mixto",
+        "Simbolos",
+        "Lineas",
+        "Etiquetas",
+        "Minimo"
+    }
 
-        if entry.Row.Visible and query ~= "" then
-            local parent = entry.Row.Parent
-            if parent then
-                for tabName, root in pairs(Tabs) do
-                    if root == parent.Parent or parent:IsDescendantOf(root) then
-                        SelectTab(tabName)
-                        break
-                    end
-                end
-            end
+    C.Decorations = true
+    C.DecorationStyle = styles[math.random(1, #styles)]
+    C.DecorationDensity = math.random(12, 40)
+    C.DecorationTransparency = math.random(45, 85) / 100
+    C.StickerText = "UC4 // " .. Themes[C.Theme].Name:upper()
+
+    RefreshControls()
+    RefreshAppearance()
+end)
+
+local DecorationClock = 0
+
+Connect(RS.RenderStepped, function(delta)
+    if not Alive then
+        return
+    end
+
+    DecorationClock += delta
+
+    if DecorationClock < 0.05 then
+        return
+    end
+
+    DecorationClock = 0
+
+    if not C.Decorations
+        or not C.DecorationAnimation
+        or not GUI.Enabled then
+        return
+    end
+
+    local time = os.clock()
+
+    for index, entry in ipairs(DecorationNodes) do
+        local object = entry.Object
+
+        if object.Visible and index <= C.DecorationDensity then
+            local base = DecorationBase[object]
+
+            object.Position = UDim2.new(
+                base.X.Scale,
+                base.X.Offset
+                    + math.sin(time * 0.8 + entry.Phase) * 5,
+                base.Y.Scale,
+                base.Y.Offset
+                    + math.cos(time * 0.65 + entry.Phase) * 5
+            )
         end
     end
 end)
 
--- AIM
+-- CONFIGURACIONES
+local ConfigFolder = "UniversalControlV4Configs"
+local ConfigMemory = {}
+
+TextControl(ConfigPage, "ConfigName", "Nombre", "Mi configuracion")
+
+local SaveConfig = Button(ConfigPage, "Guardar configuracion", "Good")
+local LoadConfig = Button(ConfigPage, "Cargar configuracion escrita", "Accent")
+local DeleteConfig = Button(ConfigPage, "Borrar configuracion escrita", "Danger")
+
+local ConfigList = New("ScrollingFrame", {
+    Size = UDim2.new(1, -4, 0, 230),
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    BorderSizePixel = 0
+}, ConfigPage)
+
+Paint(ConfigList, "BackgroundColor3", "Panel")
+Corner(ConfigList)
+
+New("UIListLayout", {
+    Padding = UDim.new(0, 5),
+    SortOrder = Enum.SortOrder.Name
+}, ConfigList)
+
+local function SerializeConfig()
+    local data = {
+        C = {},
+        Binds = {},
+        Modes = {},
+        MenuKey = MenuKey and MenuKey.Name or nil
+    }
+
+    for key, value in pairs(C) do
+        local kind = typeof(value)
+
+        if kind == "number"
+            or kind == "string"
+            or kind == "boolean" then
+            data.C[key] = value
+        end
+    end
+
+    for name, key in pairs(Binds) do
+        data.Binds[name] = key and key.Name or nil
+    end
+
+    for name, mode in pairs(Modes) do
+        data.Modes[name] = mode
+    end
+
+    return HTTP:JSONEncode(data)
+end
+
+local LoadConfiguration
+local RefreshConfigs
+
+local function SaveConfiguration()
+    local name = CleanName(C.ConfigName)
+
+    if name == "" then
+        Notify("Escribe un nombre.", true)
+        return
+    end
+
+    local encoded = SerializeConfig()
+    ConfigMemory[name] = encoded
+
+    if type(writefile) == "function" then
+        local ok, err = pcall(function()
+            if type(makefolder) == "function"
+                and type(isfolder) == "function"
+                and not isfolder(ConfigFolder) then
+                makefolder(ConfigFolder)
+            end
+
+            writefile(ConfigFolder .. "/" .. name .. ".json", encoded)
+        end)
+
+        if not ok then
+            RefreshConfigs()
+            Notify("Guardada solo en esta sesion: " .. tostring(err), true)
+            return
+        end
+    end
+
+    RefreshConfigs()
+    Notify("Configuracion guardada: " .. name, false)
+end
+
+LoadConfiguration = function(name)
+    name = CleanName(name)
+
+    if name == "" then
+        Notify("Escribe un nombre de configuracion.", true)
+        return
+    end
+
+    local encoded = ConfigMemory[name]
+
+    if not encoded and type(readfile) == "function" then
+        pcall(function()
+            encoded = readfile(ConfigFolder .. "/" .. name .. ".json")
+        end)
+    end
+
+    if not encoded then
+        Notify("Configuracion no encontrada.", true)
+        return
+    end
+
+    local ok, data = pcall(function()
+        return HTTP:JSONDecode(encoded)
+    end)
+
+    if not ok or type(data) ~= "table" then
+        Notify("La configuracion esta dañada.", true)
+        return
+    end
+
+    for _, feature in ipairs(FeatureOrder) do
+        if States[feature] then
+            SetFeature(feature, false)
+        end
+    end
+
+    if type(data.C) == "table" then
+        for key, value in pairs(data.C) do
+            if C[key] ~= nil
+                and typeof(C[key]) == typeof(value) then
+                C[key] = value
+            end
+        end
+    end
+
+    if type(data.Binds) == "table" then
+        for feature, keyName in pairs(data.Binds) do
+            if Features[feature] and type(keyName) == "string" then
+                pcall(function()
+                    Binds[feature] = Enum.KeyCode[keyName]
+                end)
+            end
+        end
+    end
+
+    if type(data.Modes) == "table" then
+        for feature, mode in pairs(data.Modes) do
+            if Features[feature]
+                and (mode == "Hold" or mode == "Toggle") then
+                Modes[feature] = mode
+            end
+        end
+    end
+
+    MenuKey = nil
+
+    if type(data.MenuKey) == "string" then
+        pcall(function()
+            MenuKey = Enum.KeyCode[data.MenuKey]
+        end)
+    end
+
+    C.Theme = math.clamp(
+        math.floor(tonumber(C.Theme) or 1),
+        1,
+        #Themes
+    )
+
+    C.Accent = math.clamp(
+        math.floor(tonumber(C.Accent) or 0),
+        0,
+        #Palette
+    )
+
+    C.UIScale = math.clamp(
+        tonumber(C.UIScale) or 1,
+        0.7,
+        1.25
+    )
+
+    C.UITransparency = math.clamp(
+        tonumber(C.UITransparency) or 0,
+        0,
+        0.6
+    )
+
+    RefreshControls()
+
+    for _, feature in ipairs(FeatureOrder) do
+        SyncFeature(feature)
+    end
+
+    SyncMenuKey()
+    ApplyTheme()
+    RestoreWeaponPatches()
+    PatchAllWeapons()
+
+    Notify("Configuracion cargada: " .. name, false)
+end
+
+local function DeleteConfiguration(name)
+    name = CleanName(name)
+
+    if name == "" then
+        Notify("Escribe un nombre.", true)
+        return
+    end
+
+    ConfigMemory[name] = nil
+
+    if type(delfile) == "function" then
+        pcall(function()
+            delfile(ConfigFolder .. "/" .. name .. ".json")
+        end)
+    end
+
+    RefreshConfigs()
+    Notify("Configuracion eliminada.", false)
+end
+
+RefreshConfigs = function()
+    for _, child in ipairs(ConfigList:GetChildren()) do
+        if child:IsA("TextButton") or child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    local names = {}
+    local seen = {}
+
+    for name in pairs(ConfigMemory) do
+        seen[name] = true
+        table.insert(names, name)
+    end
+
+    if type(listfiles) == "function" then
+        pcall(function()
+            for _, path in ipairs(listfiles(ConfigFolder)) do
+                local name = path:match("([^/\\]+)%.json$")
+
+                if name and not seen[name] then
+                    seen[name] = true
+                    table.insert(names, name)
+                end
+            end
+        end)
+    end
+
+    table.sort(names)
+
+    if #names == 0 then
+        local empty = Label(
+            ConfigList,
+            "No hay configuraciones guardadas.",
+            32
+        )
+
+        empty.Size = UDim2.new(1, -12, 0, 32)
+        return
+    end
+
+    for _, name in ipairs(names) do
+        local button = Button(ConfigList, "Cargar: " .. name, "Button")
+        button.Size = UDim2.new(1, -12, 0, 31)
+
+        Connect(button.MouseButton1Click, function()
+            LoadConfiguration(name)
+        end)
+    end
+end
+
+Connect(SaveConfig.MouseButton1Click, SaveConfiguration)
+
+Connect(LoadConfig.MouseButton1Click, function()
+    LoadConfiguration(C.ConfigName)
+end)
+
+Connect(DeleteConfig.MouseButton1Click, function()
+    DeleteConfiguration(C.ConfigName)
+end)
+
 local function AimAt(camera, target, delta)
     local current = camera.CFrame
     local offset = target.Position - current.Position
+
     if offset.Magnitude <= 0 then
         return
     end
-    local desired = CFrame.lookAt(current.Position, target.Position)
-    local angle = math.acos(math.clamp(current.LookVector:Dot(offset.Unit), -1, 1))
-    local smoothing = C.LegitMode and math.max(4, C.AimSmooth) or math.max(1, C.AimSmooth)
+
+    local desired = CFrame.lookAt(
+        current.Position,
+        target.Position
+    )
+
+    local angle = math.acos(math.clamp(
+        current.LookVector:Dot(offset.Unit),
+        -1,
+        1
+    ))
+
+    local smoothing = C.LegitMode
+        and math.max(4, C.AimSmooth)
+        or math.max(1, C.AimSmooth)
+
     local alpha = 1 - math.exp(-smoothing * delta)
-    local maximumTurn = math.rad(C.AimMaxTurn) * delta / math.max(angle, 0.0001)
-    camera.CFrame = current:Lerp(desired, math.min(alpha, maximumTurn))
+
+    local maximumTurn =
+        math.rad(C.AimMaxTurn) * delta
+        / math.max(angle, 0.0001)
+
+    camera.CFrame = current:Lerp(
+        desired,
+        math.min(alpha, maximumTurn)
+    )
 end
 
 SetFeature = function(name, enabled)
     if States[name] == enabled then
         return
     end
+
     States[name] = enabled
     SyncFeature(name)
 
@@ -3593,14 +4733,18 @@ SetFeature = function(name, enabled)
 
     if name == "Speed" then
         if enabled and humanoid then
-            OriginalSpeed[humanoid] = OriginalSpeed[humanoid] or humanoid.WalkSpeed
+            OriginalSpeed[humanoid] =
+                OriginalSpeed[humanoid] or humanoid.WalkSpeed
         else
             RestoreSpeedAndSpin()
         end
+
     elseif name == "Fly" and not enabled then
         StopFly()
+
     elseif name == "Noclip" and not enabled then
         RestoreNoclip()
+
     elseif name == "Freecam" then
         if enabled then
             if not EnableFreecam() then
@@ -3610,22 +4754,36 @@ SetFeature = function(name, enabled)
         else
             DisableFreecam()
         end
+
     elseif name == "Spinbot" then
         if enabled and humanoid then
             if OriginalRotate[humanoid] == nil then
                 OriginalRotate[humanoid] = humanoid.AutoRotate
             end
+
             humanoid.AutoRotate = false
         else
             RestoreSpeedAndSpin()
         end
+
     elseif name == "Aimbot" then
         AimPlayer = nil
         Candidate = nil
+
     elseif name == "ESP" then
-        if enabled then UpdateESP() else ClearESP() end
+        if enabled then
+            UpdateESP()
+        else
+            ClearESP()
+        end
+
     elseif name == "Godmode" then
-        if enabled then ApplyGod(character) else RestoreGod() end
+        if enabled then
+            ApplyGod(character)
+        else
+            RestoreGod()
+        end
+
     elseif name == "Fullbright" then
         if enabled then
             if not LightingBackup then
@@ -3637,6 +4795,7 @@ SetFeature = function(name, enabled)
                     Ambient = Lighting.Ambient
                 }
             end
+
             Lighting.Brightness = 3
             Lighting.ClockTime = 14
             Lighting.FogEnd = 100000
@@ -3645,6 +4804,7 @@ SetFeature = function(name, enabled)
         else
             RestoreLighting()
         end
+
     elseif name == "FOV personalizado" then
         if enabled then
             local camera = workspace.CurrentCamera
@@ -3652,56 +4812,120 @@ SetFeature = function(name, enabled)
         else
             RestoreFOV()
         end
+
+    elseif name == "No Recoil"
+        or name == "No Bullet Drop" then
+
+        local ok, message = AdapterCall(
+            {"SetWeaponOption", "SetOption"},
+            name,
+            enabled
+        )
+
+        RestoreWeaponPatches()
+        PatchAllWeapons()
+
+        Notify(
+            ok
+                and "Opcion aplicada mediante adaptador."
+                or "Se intento el parche local: " .. tostring(message),
+            not ok
+        )
+
     elseif name == "Rapid Fire" then
         RapidToken += 1
         local token = RapidToken
+
         if enabled then
             task.spawn(function()
                 while Alive
                     and States["Rapid Fire"]
                     and token == RapidToken do
-                    if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+
+                    if UIS:IsMouseButtonPressed(
+                        Enum.UserInputType.MouseButton1
+                    ) then
                         FireEquipped()
                     end
-                    task.wait(WaitTime(C.RapidInterval, 0.01))
+
+                    task.wait(WaitTime(
+                        C.RapidInterval,
+                        0.01
+                    ))
                 end
             end)
         end
+
     elseif name == "Triggerbot" then
         TriggerToken += 1
         local token = TriggerToken
+
         if enabled then
             task.spawn(function()
                 local detectedAt
+
                 while Alive
                     and States.Triggerbot
                     and token == TriggerToken do
+
                     if EnemyUnderCrosshair() then
                         detectedAt = detectedAt or os.clock()
-                        local allowed = not C.TriggerRequireMouse
-                            or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-                        if allowed and os.clock() - detectedAt >= C.TriggerDelay then
+
+                        local allowed =
+                            not C.TriggerRequireMouse
+                            or UIS:IsMouseButtonPressed(
+                                Enum.UserInputType.MouseButton1
+                            )
+
+                        if allowed
+                            and os.clock() - detectedAt
+                                >= C.TriggerDelay then
                             FireEquipped()
                         end
                     else
                         detectedAt = nil
                     end
-                    task.wait(WaitTime(C.TriggerInterval, 0.02))
+
+                    task.wait(WaitTime(
+                        C.TriggerInterval,
+                        0.02
+                    ))
                 end
             end)
         end
     end
 end
 
-local function UpdateCircle(frame, stroke, viewport, visible, radius, color)
+local function UpdateCircle(
+    frame,
+    stroke,
+    viewport,
+    visible,
+    radius,
+    color
+)
     frame.Visible = visible and C.Overlay
+
     if not frame.Visible then
         return
     end
-    frame.Position = UDim2.fromOffset(viewport.X / 2, viewport.Y / 2)
-    frame.Size = UDim2.fromOffset(radius * 2, radius * 2)
+
+    frame.Position = UDim2.fromOffset(
+        viewport.X / 2,
+        viewport.Y / 2
+    )
+
+    frame.Size = UDim2.fromOffset(
+        radius * 2,
+        radius * 2
+    )
+
     stroke.Color = C.Rainbow
-        and Color3.fromHSV((os.clock() * 0.18) % 1, 1, 1)
+        and Color3.fromHSV(
+            (os.clock() * 0.18) % 1,
+            1,
+            1
+        )
         or PaletteColor(color)
 end
 
@@ -3709,10 +4933,13 @@ Connect(RS.RenderStepped, function(delta)
     if not Alive then
         return
     end
+
     local camera = workspace.CurrentCamera
+
     if not camera then
         return
     end
+
     if States.Freecam then
         UpdateFreecam(delta)
     elseif States["FOV personalizado"] then
@@ -3721,33 +4948,75 @@ Connect(RS.RenderStepped, function(delta)
 
     local viewport = camera.ViewportSize
     local center = viewport / 2
+
     local crosshairColor = C.Rainbow
-        and Color3.fromHSV((os.clock() * 0.18) % 1, 1, 1)
+        and Color3.fromHSV(
+            (os.clock() * 0.18) % 1,
+            1,
+            1
+        )
         or PaletteColor(C.CrosshairColor)
-    local crosshairVisible = C.Crosshair and not States.Freecam
+
+    local crosshairVisible =
+        C.Crosshair and not States.Freecam
+
     CrossH.Visible = crosshairVisible
     CrossV.Visible = crosshairVisible
+
     CrossH.Position = UDim2.fromOffset(center.X, center.Y)
     CrossV.Position = CrossH.Position
-    CrossH.Size = UDim2.fromOffset(C.CrosshairSize * 2, 2)
-    CrossV.Size = UDim2.fromOffset(2, C.CrosshairSize * 2)
+
+    CrossH.Size = UDim2.fromOffset(
+        C.CrosshairSize * 2,
+        2
+    )
+
+    CrossV.Size = UDim2.fromOffset(
+        2,
+        C.CrosshairSize * 2
+    )
+
     CrossH.BackgroundColor3 = crosshairColor
     CrossV.BackgroundColor3 = crosshairColor
 
-    UpdateCircle(AimCircle, AimStroke, viewport,
-        C.OverlayMode == "Siempre" or (States.Aimbot and not States.Freecam),
-        C.AimFOV, C.OverlayColor)
-    UpdateCircle(SilentCircle, SilentStroke, viewport,
-        States.Silent and not States.Freecam, C.SilentFOV, C.SilentOverlayColor)
-    UpdateCircle(MagicCircle, MagicStroke, viewport,
+    UpdateCircle(
+        AimCircle,
+        AimStroke,
+        viewport,
+        C.OverlayMode == "Siempre"
+            or (States.Aimbot and not States.Freecam),
+        C.AimFOV,
+        C.OverlayColor
+    )
+
+    UpdateCircle(
+        SilentCircle,
+        SilentStroke,
+        viewport,
+        States.Silent and not States.Freecam,
+        C.SilentFOV,
+        C.SilentOverlayColor
+    )
+
+    UpdateCircle(
+        MagicCircle,
+        MagicStroke,
+        viewport,
         States["Magic Bullets"] and not States.Freecam,
-        C.SilentFOV, C.MagicOverlayColor)
+        C.SilentFOV,
+        C.MagicOverlayColor
+    )
 
     if States.Aimbot and not States.Freecam then
         local target
+
         if C.AimSticky and AimPlayer then
-            target = TargetFromPlayer(AimPlayer, AimOptions())
+            target = TargetFromPlayer(
+                AimPlayer,
+                AimOptions()
+            )
         end
+
         target = target or GetTarget(AimOptions())
 
         if target then
@@ -3755,6 +5024,7 @@ Connect(RS.RenderStepped, function(delta)
                 Candidate = target.Player
                 CandidateAt = os.clock()
             end
+
             if os.clock() - CandidateAt >= C.AimReaction then
                 AimPlayer = target.Player
                 AimAt(camera, target, delta)
@@ -3769,8 +5039,10 @@ Connect(RS.RenderStepped, function(delta)
     end
 
     ESPTime += delta
+
     if ESPTime >= 0.03 then
         ESPTime = 0
+
         if States.ESP then
             UpdateESP()
         end
@@ -3788,20 +5060,31 @@ Connect(RS.Heartbeat, function(delta)
 
     if PerformanceTime >= 0.5 then
         local ping = 0
+
         pcall(function()
             ping = math.floor(LP:GetNetworkPing() * 1000)
         end)
-        PerformanceLabel.Text = "FPS: " ..
-            math.floor(PerformanceFrames / PerformanceTime) ..
-            " | Ping: " .. ping .. " ms"
+
+        PerformanceLabel.Text =
+            "FPS: "
+            .. math.floor(
+                PerformanceFrames / PerformanceTime
+            )
+            .. " | Ping: "
+            .. ping
+            .. " ms"
+
         PerformanceTime = 0
         PerformanceFrames = 0
     end
 
     WeaponPatchTime += delta
+
     if WeaponPatchTime >= 1 then
         WeaponPatchTime = 0
-        if States["No Recoil"] or States["No Bullet Drop"] then
+
+        if States["No Recoil"]
+            or States["No Bullet Drop"] then
             PatchAllWeapons()
         end
     end
@@ -3814,53 +5097,113 @@ Connect(RS.Heartbeat, function(delta)
             and root.Position.Y > C.VoidHeight + 20 then
             LastSafe = root.Position
         end
-        if States["Anti Void"] and root.Position.Y < C.VoidHeight and LastSafe then
-            MoveRoot(root, CFrame.new(LastSafe + Vector3.new(0, 4, 0)))
+
+        if States["Anti Void"]
+            and root.Position.Y < C.VoidHeight
+            and LastSafe then
+
+            MoveRoot(
+                root,
+                CFrame.new(
+                    LastSafe + Vector3.new(0, 4, 0)
+                )
+            )
         end
     end
 
-    if States.Speed and humanoid and humanoid.Health > 0 then
+    if States.Speed
+        and humanoid
+        and humanoid.Health > 0 then
+
         if C.SmoothSpeed then
             local difference = C.WalkSpeed - humanoid.WalkSpeed
-            local limit = (C.AntiCheatMovement and 90 or 500) * delta
-            humanoid.WalkSpeed += math.clamp(difference, -limit, limit)
+            local limit = (
+                C.AntiCheatMovement and 90 or 500
+            ) * delta
+
+            humanoid.WalkSpeed += math.clamp(
+                difference,
+                -limit,
+                limit
+            )
         else
             humanoid.WalkSpeed = C.WalkSpeed
         end
     end
 
-    if States.Spinbot and root and humanoid and humanoid.Health > 0 then
+    if States.Spinbot
+        and root
+        and humanoid
+        and humanoid.Health > 0 then
+
         humanoid.AutoRotate = false
-        root.CFrame *= CFrame.Angles(0, math.rad(C.SpinSpeed) * delta, 0)
+
+        root.CFrame *= CFrame.Angles(
+            0,
+            math.rad(C.SpinSpeed) * delta,
+            0
+        )
     end
 
-    if States.Fly and not States.Freecam and root and humanoid
+    if States.Fly
+        and not States.Freecam
+        and root
+        and humanoid
         and humanoid.Health > 0 then
+
         local camera = workspace.CurrentCamera
+
         if camera then
-            local velocity = root:FindFirstChild("UC4V_" .. ID)
+            local velocity =
+                root:FindFirstChild("UC4V_" .. ID)
                 or New("BodyVelocity", {
                     Name = "UC4V_" .. ID,
-                    MaxForce = Vector3.new(100000, 100000, 100000)
+                    MaxForce = Vector3.new(
+                        100000,
+                        100000,
+                        100000
+                    )
                 }, root)
-            local gyro = root:FindFirstChild("UC4G_" .. ID)
+
+            local gyro =
+                root:FindFirstChild("UC4G_" .. ID)
                 or New("BodyGyro", {
                     Name = "UC4G_" .. ID,
-                    MaxTorque = Vector3.new(100000, 100000, 100000),
+                    MaxTorque = Vector3.new(
+                        100000,
+                        100000,
+                        100000
+                    ),
                     P = 10000
                 }, root)
+
             local direction = Vector3.zero
             local cameraCFrame = camera.CFrame
 
-            if UIS:IsKeyDown(Enum.KeyCode.W) then direction += cameraCFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.S) then direction -= cameraCFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.A) then direction -= cameraCFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.D) then direction += cameraCFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
-            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then direction -= Vector3.yAxis end
+            if UIS:IsKeyDown(Enum.KeyCode.W) then
+                direction += cameraCFrame.LookVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then
+                direction -= cameraCFrame.LookVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then
+                direction -= cameraCFrame.RightVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then
+                direction += cameraCFrame.RightVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then
+                direction += Vector3.yAxis
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+                direction -= Vector3.yAxis
+            end
 
-            velocity.Velocity = direction.Magnitude > 0
-                and direction.Unit * C.FlySpeed or Vector3.zero
+            velocity.Velocity =
+                direction.Magnitude > 0
+                and direction.Unit * C.FlySpeed
+                or Vector3.zero
+
             gyro.CFrame = cameraCFrame
         end
     else
@@ -3873,37 +5216,56 @@ Connect(RS.Heartbeat, function(delta)
                 if NoclipParts[part] == nil then
                     NoclipParts[part] = part.CanCollide
                 end
+
                 part.CanCollide = false
             end
         end
     end
 
-    if States.Godmode and humanoid and humanoid.Parent
+    if States.Godmode
+        and humanoid
+        and humanoid.Parent
         and humanoid.Health > 0
-        and os.clock() - LastGodHeal >= C.HealthRestoreDelay then
+        and os.clock() - LastGodHeal
+            >= C.HealthRestoreDelay then
+
         LastGodHeal = os.clock()
-        local target = C.GodModeTier == "Debil" and 1000
-            or C.GodModeTier == "Ultra" and 10000000
-            or GodTargetHealth
-        humanoid.MaxHealth = target
-        if humanoid.Health < target then
-            humanoid.Health = target
+
+        local maximum =
+            OriginalHealth[humanoid]
+            or math.max(1, humanoid.MaxHealth)
+
+        OriginalHealth[humanoid] = maximum
+        humanoid.MaxHealth = maximum
+
+        if humanoid.Health < maximum then
+            humanoid.Health = maximum
         end
+
         pcall(function()
-            humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+            humanoid:SetStateEnabled(
+                Enum.HumanoidStateType.Dead,
+                false
+            )
         end)
     end
 
     for player, data in pairs(Frozen) do
-        local frozenCharacter = data.Humanoid and data.Humanoid.Parent
-        if not player.Parent or player.Character ~= frozenCharacter
-            or not data.Humanoid or data.Humanoid.Health <= 0 then
+        local frozenCharacter =
+            data.Humanoid and data.Humanoid.Parent
+
+        if not player.Parent
+            or player.Character ~= frozenCharacter
+            or not data.Humanoid
+            or data.Humanoid.Health <= 0 then
+
             Unfreeze(player)
         else
             data.Humanoid.WalkSpeed = 0
             data.Humanoid.JumpPower = 0
             data.Humanoid.JumpHeight = 0
             data.Humanoid.AutoRotate = false
+
             for part in pairs(data.Parts) do
                 if part and part.Parent then
                     part.Anchored = true
@@ -3915,12 +5277,19 @@ Connect(RS.Heartbeat, function(delta)
     end
 
     if Spectating then
-        local _, targetHumanoid = Parts(Spectating.Character)
+        local _, targetHumanoid =
+            Parts(Spectating.Character)
+
         local camera = workspace.CurrentCamera
-        if camera and targetHumanoid and targetHumanoid.Health > 0 then
+
+        if camera
+            and targetHumanoid
+            and targetHumanoid.Health > 0 then
+
             camera.CameraSubject = targetHumanoid
         else
             Spectating = nil
+
             if camera and humanoid then
                 camera.CameraSubject = humanoid
             end
@@ -3932,9 +5301,13 @@ Connect(UIS.JumpRequest, function()
     if not Alive or not States["Infinite Jump"] then
         return
     end
+
     local humanoid = GetHumanoid()
+
     if humanoid and humanoid.Health > 0 then
-        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        humanoid:ChangeState(
+            Enum.HumanoidStateType.Jumping
+        )
     end
 end)
 
@@ -3950,8 +5323,16 @@ end)
 Connect(Players.PlayerRemoving, function(player)
     RemoveESP(player)
     Unfreeze(player)
+
     if Spectating == player then
         Spectating = nil
+
+        local camera = workspace.CurrentCamera
+        local humanoid = GetHumanoid()
+
+        if camera and humanoid then
+            camera.CameraSubject = humanoid
+        end
     end
 end)
 
@@ -3959,41 +5340,55 @@ Connect(UIS.InputBegan, function(input, processed)
     if not Alive then
         return
     end
+
     if Capturing then
-        if input.UserInputType ~= Enum.UserInputType.Keyboard then
+        if input.UserInputType
+            ~= Enum.UserInputType.Keyboard then
             return
         end
+
         if input.KeyCode == Enum.KeyCode.Escape then
             if Features[Capturing] then
                 SyncFeature(Capturing)
             end
+
             Capturing = nil
             SyncMenuKey()
             return
         end
+
         if Capturing == "__Menu" then
             MenuKey = input.KeyCode
             Capturing = nil
             SyncMenuKey()
         else
             local feature = Capturing
+
             Binds[feature] = input.KeyCode
             Capturing = nil
             SyncFeature(feature)
         end
+
         return
     end
+
     if MenuKey and input.KeyCode == MenuKey then
         GUI.Enabled = not GUI.Enabled
         return
     end
+
     if States.Freecam
-        and input.UserInputType == Enum.UserInputType.MouseButton2 then
-        UIS.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+        and input.UserInputType
+            == Enum.UserInputType.MouseButton2 then
+
+        UIS.MouseBehavior =
+            Enum.MouseBehavior.LockCurrentPosition
     end
+
     if processed then
         return
     end
+
     for name, key in pairs(Binds) do
         if key and input.KeyCode == key then
             if Modes[name] == "Hold" then
@@ -4001,6 +5396,7 @@ Connect(UIS.InputBegan, function(input, processed)
             else
                 SetFeature(name, not States[name])
             end
+
             break
         end
     end
@@ -4010,28 +5406,43 @@ Connect(UIS.InputEnded, function(input)
     if not Alive then
         return
     end
-    if input.UserInputType == Enum.UserInputType.MouseButton2
+
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton2
         and States.Freecam then
+
         UIS.MouseBehavior = Enum.MouseBehavior.Default
     end
+
     for name, key in pairs(Binds) do
-        if key and input.KeyCode == key and Modes[name] == "Hold" then
+        if key
+            and input.KeyCode == key
+            and Modes[name] == "Hold" then
+
             SetFeature(name, false)
         end
     end
 end)
 
 Connect(UIS.InputChanged, function(input)
-    if not Alive or not States.Freecam
-        or input.UserInputType ~= Enum.UserInputType.MouseMovement
-        or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+    if not Alive
+        or not States.Freecam
+        or input.UserInputType
+            ~= Enum.UserInputType.MouseMovement
+        or not UIS:IsMouseButtonPressed(
+            Enum.UserInputType.MouseButton2
+        ) then
         return
     end
+
     local sensitivity = C.FreecamSensitivity * 0.01
+
     Freecam.Yaw -= input.Delta.X * sensitivity
+
     Freecam.Pitch = math.clamp(
         Freecam.Pitch - input.Delta.Y * sensitivity,
-        -math.rad(89), math.rad(89)
+        -math.rad(89),
+        math.rad(89)
     )
 end)
 
@@ -4040,8 +5451,11 @@ local DragStart
 local StartPosition
 
 Connect(Top.InputBegan, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton1
+        or input.UserInputType
+            == Enum.UserInputType.Touch then
+
         Dragging = true
         DragStart = input.Position
         StartPosition = Main.Position
@@ -4052,20 +5466,30 @@ Connect(UIS.InputChanged, function(input)
     if not Dragging or not DragStart then
         return
     end
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        and input.UserInputType ~= Enum.UserInputType.Touch then
+
+    if input.UserInputType
+        ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType
+            ~= Enum.UserInputType.Touch then
         return
     end
+
     local difference = input.Position - DragStart
+
     Main.Position = UDim2.new(
-        StartPosition.X.Scale, StartPosition.X.Offset + difference.X,
-        StartPosition.Y.Scale, StartPosition.Y.Offset + difference.Y
+        StartPosition.X.Scale,
+        StartPosition.X.Offset + difference.X,
+        StartPosition.Y.Scale,
+        StartPosition.Y.Offset + difference.Y
     )
 end)
 
 Connect(UIS.InputEnded, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType
+        == Enum.UserInputType.MouseButton1
+        or input.UserInputType
+            == Enum.UserInputType.Touch then
+
         Dragging = false
         DragStart = nil
     end
@@ -4075,10 +5499,12 @@ Connect(LP.CharacterAdded, function(character)
     if not Alive then
         return
     end
+
     LastSafe = nil
     Candidate = nil
     AimPlayer = nil
     Spectating = nil
+
     StopFly()
     RestoreNoclip()
     DisconnectGod()
@@ -4086,12 +5512,18 @@ Connect(LP.CharacterAdded, function(character)
     if Freecam.Root or Freecam.CameraType then
         DisableFreecam()
     end
+
     States.Freecam = false
     SyncFeature("Freecam")
 
     for _, name in ipairs({
-        "Fly", "Speed", "Spinbot", "Godmode",
-        "Aimbot", "Triggerbot", "Rapid Fire"
+        "Fly",
+        "Speed",
+        "Spinbot",
+        "Godmode",
+        "Aimbot",
+        "Triggerbot",
+        "Rapid Fire"
     }) do
         States[name] = false
         SyncFeature(name)
@@ -4101,27 +5533,38 @@ Connect(LP.CharacterAdded, function(character)
     TriggerToken += 1
     RespawnToken += 1
 
-    local humanoid = character:WaitForChild("Humanoid", 8)
+    local humanoid = character:WaitForChild(
+        "Humanoid",
+        8
+    )
+
     if not humanoid or not Alive then
         return
     end
+
     if not OriginalSkin then
         OriginalSkin = ReadSkin(humanoid)
     end
+
     if C.KeepSkin and CurrentSkin then
         task.wait(1)
+
         if Alive and LP.Character == character then
             ApplySkin(CurrentSkin, false)
         end
     end
+
+    RestoreWeapons(character)
 end)
 
 local function Shutdown()
     if Closing then
         return
     end
+
     Closing = true
     Alive = false
+
     RapidToken += 1
     TriggerToken += 1
     RespawnToken += 1
@@ -4137,6 +5580,7 @@ local function Shutdown()
     RestoreWeaponPatches()
     ClearESP()
     ClearSpawned()
+
     Spectating = nil
 
     for player in pairs(Frozen) do
@@ -4148,34 +5592,60 @@ local function Shutdown()
             entry.Copy:Destroy()
         end
     end
+
     table.clear(SavedWeapons)
+
+    local humanoid = GetHumanoid()
+
+    if humanoid and OriginalSkin then
+        pcall(function()
+            humanoid:ApplyDescription(
+                MakeDescription(OriginalSkin)
+            )
+        end)
+    end
 
     UIS.MouseBehavior = Enum.MouseBehavior.Default
 
     for _, connection in ipairs(Connections) do
-        pcall(function() connection:Disconnect() end)
+        pcall(function()
+            connection:Disconnect()
+        end)
     end
+
     table.clear(Connections)
 
     ENV.UC4Provider = nil
     ENV.UC4Cleanup = nil
-    pcall(function() SpawnFolder:Destroy() end)
-    pcall(function() GUI:Destroy() end)
-    pcall(function() OverlayGUI:Destroy() end)
+
+    pcall(function()
+        SpawnFolder:Destroy()
+    end)
+
+    pcall(function()
+        GUI:Destroy()
+    end)
+
+    pcall(function()
+        OverlayGUI:Destroy()
+    end)
 end
 
 ENV.UC4Cleanup = Shutdown
 
 local Minimized = false
+
 Connect(Minimize.MouseButton1Click, function()
     Minimized = not Minimized
+
     TabBar.Visible = not Minimized
     Content.Visible = not Minimized
-    SearchBar.Visible = not Minimized
     Watermark.Visible = not Minimized
+
     Main.Size = Minimized
-        and UDim2.fromOffset(820, 62)
-        or UDim2.fromOffset(820, 660)
+        and UDim2.fromOffset(800, 58)
+        or UDim2.fromOffset(800, 650)
+
     Minimize.Text = Minimized and "+" or "-"
 end)
 
@@ -4184,6 +5654,7 @@ Connect(Panic.MouseButton1Click, Shutdown)
 
 do
     local humanoid = GetHumanoid()
+
     if humanoid then
         OriginalSkin = ReadSkin(humanoid)
     end
@@ -4191,40 +5662,19 @@ end
 
 RefreshTargetList()
 RefreshWeaponList()
+RefreshSavedSkinList()
+RefreshConfigs()
 RefreshControls()
 RefreshAppearance()
 SelectTab("MOVIMIENTO")
 
-Notify("UC4 cargado | Net: " .. (Net and "OK" or "NO") ..
-    " | Adapter: " .. (next(Adapter) and "SI" or "NO"), false)
-
--- DECORACION ANIMADA
-local DecorationClock = 0
-Connect(RS.RenderStepped, function(delta)
-    if not Alive then
-        return
-    end
-    DecorationClock += delta
-    if DecorationClock < 0.05 then
-        return
-    end
-    DecorationClock = 0
-
-    if not C.Decorations or not C.DecorationAnimation or not GUI.Enabled then
-        return
-    end
-
-    local time = os.clock()
-    for index, entry in ipairs(DecorationNodes) do
-        local object = entry.Object
-        if object.Visible and index <= C.DecorationDensity then
-            local base = DecorationBase[object]
-            object.Position = UDim2.new(
-                base.X.Scale,
-                base.X.Offset + math.sin(time * 0.8 + entry.Phase) * 5,
-                base.Y.Scale,
-                base.Y.Offset + math.cos(time * 0.65 + entry.Phase) * 5
-            )
-        end
+task.delay(1, function()
+    if Alive then
+        RefreshWeaponList()
     end
 end)
+
+Notify(
+    "Menu cargado. RightControl muestra u oculta la interfaz.",
+    false
+)

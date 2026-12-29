@@ -1306,16 +1306,12 @@ local function WaitTime(base, minimum)
     return base
 end
 
-local function SanitizeFileName(name)
+local function CleanName(name)
     name = tostring(name or "")
     name = name:gsub("^%s+", ""):gsub("%s+$", "")
     name = name:gsub("[^%w%-_ ]", "")
     name = name:gsub("%s+", "_")
     return name:sub(1, 45)
-end
-
-local function CleanName(name)
-    return SanitizeFileName(name)
 end
 
 local function DeepCopy(value)
@@ -3578,28 +3574,25 @@ local function UpdateESP()
                 0
             )
 
-            local topScreen, topVisible = headTop
+            local topPoint = headTop
                 and camera:WorldToViewportPoint(headTop)
-                or nil, false
 
-            local bottomScreen, bottomVisible =
+            local bottomPoint =
                 camera:WorldToViewportPoint(foot)
 
             local sidePosition = root.Position
                 + camera.CFrame.RightVector * 2.2
 
-            local sideScreen = select(
-                1,
+            local sidePoint =
                 camera:WorldToViewportPoint(sidePosition)
-            )
 
-            if topScreen and bottomScreen and sideScreen then
-                local width = math.abs(sideScreen.X - x) * 2
-                local height = math.abs(bottomScreen.Y - topScreen.Y)
+            if topPoint and bottomPoint and sidePoint then
+                local width = math.abs(sidePoint.X - x) * 2
+                local height = math.abs(bottomPoint.Y - topPoint.Y)
 
                 data.Box.Position = UDim2.fromOffset(
                     x - width / 2,
-                    topScreen.Y
+                    topPoint.Y
                 )
 
                 data.Box.Size = UDim2.fromOffset(
@@ -3609,7 +3602,8 @@ local function UpdateESP()
 
                 data.Box.Visible = true
 
-                local stroke = data.Box:FindFirstChildOfClass("UIStroke")
+                local stroke =
+                    data.Box:FindFirstChildOfClass("UIStroke")
 
                 if stroke then
                     stroke.Color = PaletteColor(C.ESPBoxColor)
@@ -3618,21 +3612,19 @@ local function UpdateESP()
         end
 
         if C.ESPTracer then
-            local startScreen = select(
-                1,
+            local startPoint =
                 camera:WorldToViewportPoint(
                     camera.CFrame.Position
                 )
-            )
 
-            if startScreen then
-                local dx = x - startScreen.X
-                local dy = y - startScreen.Y
+            if startPoint then
+                local dx = x - startPoint.X
+                local dy = y - startPoint.Y
                 local length = math.sqrt(dx * dx + dy * dy)
 
                 data.Tracer.Position = UDim2.fromOffset(
-                    startScreen.X + dx / 2,
-                    startScreen.Y + dy / 2
+                    startPoint.X + dx / 2,
+                    startPoint.Y + dy / 2
                 )
 
                 data.Tracer.Size = UDim2.fromOffset(
@@ -4827,7 +4819,7 @@ local LoadConfiguration
 local RefreshConfigs
 
 local function SaveConfiguration()
-    local file = SanitizeFileName(C.ConfigName)
+    local file = CleanName(C.ConfigName)
 
     if file == "" then
         Notify("Escribe un nombre.", true)
@@ -4861,7 +4853,7 @@ end
 
 LoadConfiguration = function(name)
     local raw = tostring(name or "")
-    local file = SanitizeFileName(raw)
+    local file = CleanName(raw)
 
     if file == "" then
         Notify("Escribe un nombre de configuracion.", true)
@@ -4886,7 +4878,7 @@ LoadConfiguration = function(name)
     end)
 
     if not ok or type(data) ~= "table" then
-        Notify("La configuracion esta danada.", true)
+        Notify("La configuracion esta dañada.", true)
         return
     end
 
@@ -4955,7 +4947,7 @@ LoadConfiguration = function(name)
 end
 
 local function DeleteConfiguration(name)
-    local file = SanitizeFileName(name)
+    local file = CleanName(name)
 
     if file == "" then
         Notify("Escribe un nombre.", true)
@@ -5631,20 +5623,19 @@ Connect(RS.Heartbeat, function(delta)
     if Spectating then
         local _, targetHumanoid = Parts(Spectating.Character)
         local camera = workspace.CurrentCamera
-        local valid = camera
+
+        if camera
             and not States.Freecam
             and targetHumanoid
             and targetHumanoid.Parent
-            and targetHumanoid.Health > 0
+            and targetHumanoid.Health > 0 then
 
-        if valid then
             camera.CameraSubject = targetHumanoid
         elseif camera then
             Spectating = nil
-            local own = GetHumanoid()
 
-            if own then
-                camera.CameraSubject = own
+            if humanoid then
+                camera.CameraSubject = humanoid
             end
         end
     end

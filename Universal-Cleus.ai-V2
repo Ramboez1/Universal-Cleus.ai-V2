@@ -87,6 +87,17 @@ local C = {
     ESPShowHealth = true,
     ESPShowShield = true,
     ESPShowWeapon = true,
+
+    ESPHealthWidth = 5,
+    ESPHealthHeight = 72,
+    ESPShieldWidth = 5,
+    ESPShieldHeight = 72,
+    ESPWeaponWidth = 46,
+    ESPWeaponHeight = 20,
+
+    ESPHealthColor = "Verde",
+    ESPShieldColor = "Cian",
+    ESPWeaponColor = "Blanco",
     ESPFill = "Rojo",
     ESPName = "Verde",
 
@@ -552,7 +563,7 @@ local function Notify(text, isError)
 
     task.delay(4, function()
         if Alive and token == NotifyToken then
-            Status.Text = "Servidor: adaptador | Alternativas locales limitadas"
+            Status.Text = "BlockSpin: respawn conectado | resto depende del adaptador"
             Status.TextColor3 = TC("Muted")
         end
     end)
@@ -615,10 +626,10 @@ local function CreateTab(name)
     local first
 
     local function SelectSub(subName)
-        for name, page in pairs(pages) do
-            page.Visible = name == subName
-            buttons[name].BackgroundColor3 =
-                name == subName and TC("Accent") or TC("Button")
+        for pageName, page in pairs(pages) do
+            page.Visible = pageName == subName
+            buttons[pageName].BackgroundColor3 =
+                pageName == subName and TC("Accent") or TC("Button")
         end
     end
 
@@ -925,7 +936,6 @@ local function Number(parent, key, text, minimum, maximum, step)
     Connect(track.InputBegan, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
-
             dragging = true
             FromX(input.Position.X)
         end
@@ -943,7 +953,6 @@ local function Number(parent, key, text, minimum, maximum, step)
     Connect(UIS.InputEnded, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
-
             dragging = false
         end
     end)
@@ -1090,6 +1099,30 @@ local function AdapterCall(names, ...)
     return false, "No hay adaptador configurado para esta accion."
 end
 
+local BlockSpinNet
+
+pcall(function()
+    BlockSpinNet = require(
+        ReplicatedStorage
+            :WaitForChild("Modules")
+            :WaitForChild("Core")
+            :WaitForChild("Net")
+    )
+end)
+
+if type(BlockSpinNet) == "table"
+    and type(BlockSpinNet.send) == "function" then
+
+    Adapter.ReviveSelf = function(player)
+        if player ~= LP then
+            return false, "Este adaptador solo reaparece al jugador local."
+        end
+
+        BlockSpinNet.send("request_respawn")
+        return true
+    end
+end
+
 local function FindPlayer(query)
     query = tostring(query or ""):lower()
     query = query:gsub("^%s+", ""):gsub("%s+$", "")
@@ -1169,7 +1202,7 @@ local function DeepCopy(value)
     return result
 end
 
--- CONTROLES: MOVIMIENTO
+-- MOVIMIENTO
 Feature(MovePage, "Fly", "F", "Toggle")
 Feature(MovePage, "Noclip", "N", "Toggle")
 Feature(MovePage, "Speed", "X", "Toggle")
@@ -1196,7 +1229,7 @@ Label(
     42
 )
 
--- CONTROLES: PLAYERS / YO
+-- YO
 Feature(SelfPage, "Godmode", "G", "Toggle")
 Feature(SelfPage, "Anti Void", nil, "Toggle")
 Feature(SelfPage, "Anti AFK", nil, "Toggle")
@@ -1213,11 +1246,11 @@ Number(SelfPage, "HumanJitter", "Variacion humana de tiempos", 0, 0.6)
 
 Label(
     SelfPage,
-    "Godmode restaura vida localmente y evita el estado Dead cuando puede. El servidor conserva la autoridad y puede revertirlo.",
+    "Godmode restaura vida localmente. El servidor conserva la autoridad y puede revertirlo.",
     45
 )
 
--- CONTROLES: PLAYERS / OTRO
+-- OTRO PLAYER
 TextControl(OtherPage, "TargetPlayer", "Jugador objetivo", "Nombre exacto o parcial")
 
 local ReviveOther = Button(OtherPage, "Revivirle a el", "Good")
@@ -1247,13 +1280,7 @@ New("UIPadding", {
     PaddingBottom = UDim.new(0, 6)
 }, TargetList)
 
-Label(
-    OtherPage,
-    "Revivir o matar a otra persona requiere una funcion real del adaptador del juego.",
-    40
-)
-
--- CONTROLES: INTERACCION
+-- INTERACCION
 TextControl(InteractionPage, "TargetPlayer", "Jugador objetivo", "Nombre exacto o parcial")
 
 local GoPlayer = Button(InteractionPage, "Ir al jugador", "Accent")
@@ -1264,7 +1291,7 @@ local UnfreezeAll = Button(InteractionPage, "Descongelar a todos", "Danger")
 local SpectatePlayer = Button(InteractionPage, "Espectar objetivo", "Button")
 local StopSpectate = Button(InteractionPage, "Dejar de espectar", "Button")
 
--- CONTROLES: COMBATE
+-- COMBATE
 Feature(AimPage, "Aimbot", "V", "Hold")
 Number(AimPage, "AimFOV", "Radio FOV", 10, 1000)
 Number(AimPage, "AimSmooth", "Suavizado", 0.1, 30)
@@ -1297,7 +1324,7 @@ Bool(SilentPage, "SilentTeam", "Ignorar companeros")
 
 Label(
     SilentPage,
-    "Cubre Mouse.Hit, Mouse.Target y Workspace:Raycast. Otros sistemas de proyectiles necesitan adaptador.",
+    "Cubre Mouse.Hit, Mouse.Target y Workspace:Raycast. Otros proyectiles necesitan adaptador.",
     42
 )
 
@@ -1336,19 +1363,33 @@ New("UIPadding", {
 
 Label(
     WeaponPage,
-    "La copia se entrega al Backpack. Que pueda hacer daño en el servidor depende del arma o del adaptador.",
+    "La copia local no equivale a un arma real del inventario del servidor.",
     42
 )
 
--- CONTROLES: VISUAL
+-- ESP PERSONALIZABLE
 Feature(ESPPage, "ESP", "E", "Toggle")
 Number(ESPPage, "ESPDistance", "Distancia ESP", 50, 10000)
-Number(ESPPage, "ESPNameSize", "Tamano del texto", 8, 40)
+Number(ESPPage, "ESPNameSize", "Tamaño del nombre", 8, 40)
+
 Bool(ESPPage, "ESPShowName", "Mostrar nombre")
 Bool(ESPPage, "ESPShowDistance", "Mostrar distancia")
-Bool(ESPPage, "ESPShowHealth", "Mostrar vida")
-Bool(ESPPage, "ESPShowShield", "Mostrar escudo")
-Bool(ESPPage, "ESPShowWeapon", "Mostrar arma")
+Bool(ESPPage, "ESPShowHealth", "Mostrar barra de vida")
+Bool(ESPPage, "ESPShowShield", "Mostrar barra de escudo")
+Bool(ESPPage, "ESPShowWeapon", "Mostrar dibujo del arma")
+
+Number(ESPPage, "ESPHealthWidth", "Vida: ancho", 2, 25)
+Number(ESPPage, "ESPHealthHeight", "Vida: altura", 20, 220)
+ColorControl(ESPPage, "ESPHealthColor", "Vida: color")
+
+Number(ESPPage, "ESPShieldWidth", "Escudo: ancho", 2, 25)
+Number(ESPPage, "ESPShieldHeight", "Escudo: altura", 20, 220)
+ColorControl(ESPPage, "ESPShieldColor", "Escudo: color")
+
+Number(ESPPage, "ESPWeaponWidth", "Arma: ancho", 16, 120)
+Number(ESPPage, "ESPWeaponHeight", "Arma: altura", 8, 60)
+ColorControl(ESPPage, "ESPWeaponColor", "Arma: color")
+
 ColorControl(ESPPage, "ESPFill", "Color personaje")
 ColorControl(ESPPage, "ESPName", "Color texto")
 
@@ -1358,7 +1399,7 @@ Choice(EffectsPage, "OverlayMode", "FOV principal", {"Siempre", "Solo Aimbot"})
 Bool(EffectsPage, "Rainbow", "Colores arcoiris")
 Bool(EffectsPage, "Performance", "Mostrar FPS y ping")
 Bool(EffectsPage, "Crosshair", "Mostrar punto de mira")
-Number(EffectsPage, "CrosshairSize", "Tamano punto de mira", 4, 40)
+Number(EffectsPage, "CrosshairSize", "Tamaño punto de mira", 4, 40)
 ColorControl(EffectsPage, "CrosshairColor", "Color punto de mira")
 ColorControl(EffectsPage, "OverlayColor", "Color Aimbot")
 ColorControl(EffectsPage, "SilentOverlayColor", "Color Silent")
@@ -1367,11 +1408,11 @@ ColorControl(EffectsPage, "MagicOverlayColor", "Color Magic")
 Feature(CameraPage, "FOV personalizado", nil, "Toggle")
 Number(CameraPage, "CameraFOV", "FOV de camara", 30, 120)
 
--- CONTROLES: MUNDO Y ECONOMIA
+-- MUNDO Y ECONOMIA
 Choice(SpawnPage, "SpawnShape", "Objeto", {"Pelota", "Bloque", "Tubo gigante", "Rampa"})
-Number(SpawnPage, "SpawnX", "Tamano X", 1, 200)
-Number(SpawnPage, "SpawnY", "Tamano Y", 1, 200)
-Number(SpawnPage, "SpawnZ", "Tamano Z", 1, 200)
+Number(SpawnPage, "SpawnX", "Tamaño X", 1, 200)
+Number(SpawnPage, "SpawnY", "Tamaño Y", 1, 200)
+Number(SpawnPage, "SpawnZ", "Tamaño Z", 1, 200)
 Number(SpawnPage, "SpawnDistance", "Distancia", 5, 100)
 Choice(SpawnPage, "SpawnMaterial", "Material", {"Plastic", "Wood", "Metal", "Neon", "Glass", "Grass"})
 ColorControl(SpawnPage, "SpawnColor", "Color")
@@ -1390,11 +1431,7 @@ local SaveWaypoint = Button(TeleportPage, "Guardar posicion", "Good")
 local UseWaypoint = Button(TeleportPage, "Ir a posicion guardada", "Accent")
 local ClearWaypoint = Button(TeleportPage, "Borrar posicion", "Danger")
 
-Label(
-    TeleportPage,
-    "Click TP: manten Ctrl y pulsa el boton izquierdo.",
-    30
-)
+Label(TeleportPage, "Click TP: manten Ctrl y pulsa el boton izquierdo.", 30)
 
 TextControl(MoneyPage, "MoneyStat", "Leaderstat", "Cash, Money...")
 Number(MoneyPage, "MoneyAmount", "Cantidad", 0, 1000000000)
@@ -1405,7 +1442,7 @@ local ServerMoney = Button(MoneyPage, "Dar dinero mediante adaptador", "Accent")
 TextControl(CratePage, "CrateName", "Nombre de caja", "Caja")
 local OpenCrate = Button(CratePage, "Abrir mediante adaptador", "Accent")
 
--- ESTADO GENERAL
+-- ESTADO
 local SpawnFolder = New("Folder", {
     Name = "UC4Objects_" .. ID
 }, workspace)
@@ -1422,7 +1459,6 @@ local LightingBackup
 local SavedFOV
 local Waypoint
 local LastSafe
-
 local Spectating
 
 local PerformanceTime = 0
@@ -1707,7 +1743,6 @@ local function UpdateFreecam(delta)
     camera.CFrame = CFrame.new(Freecam.Position) * rotation
 end
 
--- PLAYERS: FUNCIONES PERSONALES
 local function DisconnectGod()
     if GodConnection then
         GodConnection:Disconnect()
@@ -1942,12 +1977,11 @@ Connect(ReviveSelf.MouseButton1Click, function()
     Notify(
         recovered
             and "Recuperacion local intentada; no garantiza revivir real."
-            or "Se intento la reaparicion normal. " .. tostring(message),
+            or "No se pudo solicitar reaparicion. " .. tostring(message),
         true
     )
 end)
 
--- PLAYERS: OTROS E INTERACCION
 local function RefreshTargetList()
     for _, child in ipairs(TargetList:GetChildren()) do
         if child:IsA("TextButton") then
@@ -2148,7 +2182,6 @@ Connect(StopSpectate.MouseButton1Click, function()
     end
 end)
 
--- ARMAS
 local function AllTools()
     local result = {}
     local seen = {}
@@ -2350,7 +2383,7 @@ local function GiveTool(tool, useAdapter)
 
     Notify(
         ok
-            and "Arma copiada al Backpack. El disparo replicado depende del juego."
+            and "Arma copiada localmente. Puede no existir en el inventario del servidor."
             or tostring(err),
         true
     )
@@ -2465,7 +2498,6 @@ Connect(Mouse.Button1Up, function()
     end
 end)
 
--- OBJETIVOS
 local function SameTeam(player, check)
     return check
         and LP.Team ~= nil
@@ -2822,7 +2854,7 @@ if type(hookmetamethod) == "function"
     ENV.UC4HooksInstalled = true
 end
 
--- ESP
+-- ESP CON BARRAS Y DIBUJO DEL ARMA
 local function RemoveESP(player)
     local data = ESPObjects[player]
 
@@ -2831,11 +2863,15 @@ local function RemoveESP(player)
     end
 
     if data.Highlight then
-        data.Highlight:Destroy()
+        pcall(function()
+            data.Highlight:Destroy()
+        end)
     end
 
-    if data.Billboard then
-        data.Billboard:Destroy()
+    for _, object in ipairs(data.Objects) do
+        pcall(function()
+            object:Destroy()
+        end)
     end
 
     ESPObjects[player] = nil
@@ -2847,6 +2883,84 @@ local function ClearESP()
     end
 end
 
+local function HideESP(data)
+    for _, object in ipairs(data.Objects) do
+        object.Visible = false
+    end
+end
+
+local function CreateESP(player, character)
+    local data = {
+        Character = character,
+        Objects = {},
+        Weapon = {}
+    }
+
+    data.Highlight = New("Highlight", {
+        Adornee = character,
+        FillTransparency = 0.65,
+        DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    }, character)
+
+    local function Element(class, properties)
+        local object = New(class, properties, OverlayGUI)
+        table.insert(data.Objects, object)
+        return object
+    end
+
+    data.Text = Element("TextLabel", {
+        Size = UDim2.fromOffset(260, 46),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = C.ESPNameSize,
+        TextWrapped = true,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        TextStrokeColor3 = Color3.new(0, 0, 0),
+        TextStrokeTransparency = 0.2,
+        Visible = false,
+        ZIndex = 35
+    })
+
+    data.HealthBack = Element("Frame", {
+        BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 31
+    })
+
+    data.HealthFill = Element("Frame", {
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 32
+    })
+
+    data.ShieldBack = Element("Frame", {
+        BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 31
+    })
+
+    data.ShieldFill = Element("Frame", {
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 32
+    })
+
+    for _ = 1, 4 do
+        table.insert(data.Weapon, Element("Frame", {
+            BorderSizePixel = 0,
+            Visible = false,
+            ZIndex = 34
+        }))
+    end
+
+    ESPObjects[player] = data
+    return data
+end
+
 local function ReadShield(player, character)
     for _, container in ipairs({player, character}) do
         if container then
@@ -2854,10 +2968,24 @@ local function ReadShield(player, character)
                 "Shield", "ShieldHealth", "Armor",
                 "Armour", "Escudo", "Blindaje"
             }) do
+                local function GetMaximum(current)
+                    local maximum =
+                        container:GetAttribute("Max" .. name)
+                        or container:GetAttribute(name .. "Max")
+                        or 100
+
+                    if type(maximum) ~= "number" then
+                        maximum = 100
+                    end
+
+                    return math.max(1, maximum, current)
+                end
+
                 local attribute = container:GetAttribute(name)
 
                 if type(attribute) == "number" then
-                    return math.max(0, attribute)
+                    local current = math.max(0, attribute)
+                    return current, GetMaximum(current), true
                 end
 
                 local value = container:FindFirstChild(name)
@@ -2866,13 +2994,81 @@ local function ReadShield(player, character)
                     value:IsA("NumberValue")
                     or value:IsA("IntValue")
                 ) then
-                    return math.max(0, value.Value)
+                    local current = math.max(0, value.Value)
+                    return current, GetMaximum(current), true
                 end
             end
         end
     end
 
-    return 0
+    return 0, 100, false
+end
+
+local function UpdateBar(
+    background,
+    fill,
+    left,
+    centerY,
+    width,
+    height,
+    ratio,
+    color
+)
+    local upper = centerY - height / 2
+    ratio = math.clamp(ratio, 0, 1)
+
+    background.Position =
+        UDim2.fromOffset(left - 1, upper - 1)
+
+    background.Size =
+        UDim2.fromOffset(width + 2, height + 2)
+
+    background.Visible = true
+
+    fill.Position = UDim2.fromOffset(
+        left,
+        upper + height * (1 - ratio)
+    )
+
+    fill.Size = UDim2.fromOffset(
+        width,
+        height * ratio
+    )
+
+    fill.BackgroundColor3 = color
+    fill.Visible = ratio > 0
+
+    return upper
+end
+
+local function DrawWeapon(data, x, y, color)
+    local width = C.ESPWeaponWidth
+    local height = C.ESPWeaponHeight
+    local left = x - width / 2
+
+    local shapes = {
+        {0.00, 0.12, 0.64, 0.34},
+        {0.61, 0.18, 0.39, 0.15},
+        {0.19, 0.44, 0.16, 0.52},
+        {0.00, 0.45, 0.35, 0.14}
+    }
+
+    for index, shape in ipairs(shapes) do
+        local part = data.Weapon[index]
+
+        part.Position = UDim2.fromOffset(
+            left + width * shape[1],
+            y + height * shape[2]
+        )
+
+        part.Size = UDim2.fromOffset(
+            math.max(1, width * shape[3]),
+            math.max(1, height * shape[4])
+        )
+
+        part.BackgroundColor3 = color
+        part.Visible = true
+    end
 end
 
 local function UpdateESP()
@@ -2893,8 +3089,6 @@ local function UpdateESP()
             and character:FindFirstChildOfClass("Humanoid")
         local root = character
             and character:FindFirstChild("HumanoidRootPart")
-        local head = character
-            and character:FindFirstChild("Head")
 
         local distance = root
             and (root.Position - camera.CFrame.Position).Magnitude
@@ -2903,7 +3097,6 @@ local function UpdateESP()
         if not States.ESP
             or not humanoid
             or not root
-            or not head
             or humanoid.Health <= 0
             or distance > C.ESPDistance then
 
@@ -2919,37 +3112,73 @@ local function UpdateESP()
         end
 
         if not data then
-            local highlight = New("Highlight", {
-                Adornee = character,
-                FillTransparency = 0.65,
-                DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            }, character)
+            data = CreateESP(player, character)
+        end
 
-            local billboard = New("BillboardGui", {
-                Adornee = head,
-                Size = UDim2.fromOffset(280, 110),
-                StudsOffset = Vector3.new(0, 3, 0),
-                AlwaysOnTop = true
-            }, head)
+        data.Highlight.FillColor = PaletteColor(C.ESPFill)
+        data.Highlight.OutlineColor = PaletteColor(C.ESPFill)
+        data.Highlight.Enabled = true
 
-            local text = New("TextLabel", {
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTransparency = 1,
-                Font = Enum.Font.GothamBold,
-                TextSize = 14,
-                TextWrapped = true,
-                TextStrokeColor3 = Color3.new(0, 0, 0),
-                TextStrokeTransparency = 0.2
-            }, billboard)
+        HideESP(data)
 
-            data = {
-                Character = character,
-                Highlight = highlight,
-                Billboard = billboard,
-                Text = text
-            }
+        local point, onScreen =
+            camera:WorldToViewportPoint(root.Position)
 
-            ESPObjects[player] = data
+        if not onScreen or point.Z <= 0 then
+            continue
+        end
+
+        local x = point.X
+        local y = point.Y
+        local top = y - 20
+
+        if C.ESPShowHealth then
+            local upper = UpdateBar(
+                data.HealthBack,
+                data.HealthFill,
+                x - 28 - C.ESPHealthWidth,
+                y,
+                C.ESPHealthWidth,
+                C.ESPHealthHeight,
+                humanoid.Health / math.max(1, humanoid.MaxHealth),
+                PaletteColor(C.ESPHealthColor)
+            )
+
+            top = math.min(top, upper)
+        end
+
+        local shield, maximumShield, hasShield =
+            ReadShield(player, character)
+
+        if C.ESPShowShield and hasShield then
+            local upper = UpdateBar(
+                data.ShieldBack,
+                data.ShieldFill,
+                x + 28,
+                y,
+                C.ESPShieldWidth,
+                C.ESPShieldHeight,
+                shield / math.max(1, maximumShield),
+                PaletteColor(C.ESPShieldColor)
+            )
+
+            top = math.min(top, upper)
+        end
+
+        local textY = top - 48
+        local tool = character:FindFirstChildOfClass("Tool")
+
+        if C.ESPShowWeapon and tool then
+            local weaponY = top - C.ESPWeaponHeight - 6
+
+            DrawWeapon(
+                data,
+                x,
+                weaponY,
+                PaletteColor(C.ESPWeaponColor)
+            )
+
+            textY = weaponY - 48
         end
 
         local lines = {}
@@ -2959,47 +3188,23 @@ local function UpdateESP()
         end
 
         if C.ESPShowDistance then
-            table.insert(lines, math.floor(distance) .. " studs")
-        end
-
-        if C.ESPShowHealth then
             table.insert(
                 lines,
-                "Vida: "
-                    .. math.floor(humanoid.Health)
-                    .. "/"
-                    .. math.floor(humanoid.MaxHealth)
+                math.floor(distance) .. " studs"
             )
         end
 
-        if C.ESPShowShield then
-            local shield = ReadShield(player, character)
-
-            if shield > 0 then
-                table.insert(
-                    lines,
-                    "Escudo: " .. math.floor(shield)
-                )
-            end
+        if #lines > 0 then
+            data.Text.Position =
+                UDim2.fromOffset(x - 130, textY)
+            data.Text.Text = table.concat(lines, "\n")
+            data.Text.TextSize = C.ESPNameSize
+            data.Text.TextColor3 = PaletteColor(C.ESPName)
+            data.Text.Visible = true
         end
-
-        if C.ESPShowWeapon then
-            local tool = character:FindFirstChildOfClass("Tool")
-
-            if tool then
-                table.insert(lines, "Arma: " .. tool.Name)
-            end
-        end
-
-        data.Text.Text = table.concat(lines, "\n")
-        data.Text.TextSize = C.ESPNameSize
-        data.Text.TextColor3 = PaletteColor(C.ESPName)
-        data.Highlight.FillColor = PaletteColor(C.ESPFill)
-        data.Highlight.OutlineColor = PaletteColor(C.ESPFill)
     end
 end
 
--- OBJETOS, DINERO Y TELETRANSPORTE
 local function ClearSpawned()
     for _, object in ipairs(Spawned) do
         if object and object.Parent then
@@ -3029,11 +3234,7 @@ Connect(SpawnObject.MouseButton1Click, function()
     end
 
     local object = New(className, {
-        Size = Vector3.new(
-            C.SpawnX,
-            C.SpawnY,
-            C.SpawnZ
-        ),
+        Size = Vector3.new(C.SpawnX, C.SpawnY, C.SpawnZ),
         Color = PaletteColor(C.SpawnColor),
         Anchored = C.SpawnAnchored,
         CanCollide = C.SpawnCollide,
@@ -3089,10 +3290,7 @@ Connect(UseWaypoint.MouseButton1Click, function()
     local root = Parts(LP.Character)
 
     if root and Waypoint then
-        MoveRoot(
-            root,
-            Waypoint + Vector3.new(0, 3, 0)
-        )
+        MoveRoot(root, Waypoint + Vector3.new(0, 3, 0))
     end
 end)
 
@@ -3111,9 +3309,7 @@ Connect(Mouse.Button1Down, function()
     if root and Mouse.Hit then
         MoveRoot(
             root,
-            CFrame.new(
-                Mouse.Hit.Position + Vector3.new(0, 3, 0)
-            )
+            CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0))
         )
     end
 end)
@@ -3351,26 +3547,11 @@ pcall(function()
     end
 end)
 
-TextControl(
-    CopySkinPage,
-    "SkinTarget",
-    "Jugador a copiar",
-    "Nombre o parte"
-)
-
+TextControl(CopySkinPage, "SkinTarget", "Jugador a copiar", "Nombre o parte")
 Bool(CopySkinPage, "KeepSkin", "Reaplicar al reaparecer")
 
-local CopySkin = Button(
-    CopySkinPage,
-    "Copiar y equipar skin",
-    "Accent"
-)
-
-local RestoreSkin = Button(
-    CopySkinPage,
-    "Restaurar apariencia original",
-    "Warn"
-)
+local CopySkin = Button(CopySkinPage, "Copiar y equipar skin", "Accent")
+local RestoreSkin = Button(CopySkinPage, "Restaurar apariencia original", "Warn")
 
 C.EditorShirt = "0"
 C.EditorPants = "0"
@@ -3383,23 +3564,9 @@ TextControl(EditSkinPage, "EditorFace", "ID de cara", "0")
 TextControl(EditSkinPage, "EditorHair", "IDs de pelo", "Separados por comas")
 TextControl(EditSkinPage, "SkinName", "Nombre de skin", "Mi skin")
 
-local CaptureEditor = Button(
-    EditSkinPage,
-    "Cargar apariencia actual",
-    "Button"
-)
-
-local ApplyEditor = Button(
-    EditSkinPage,
-    "Aplicar editor",
-    "Accent"
-)
-
-local SaveSkin = Button(
-    EditSkinPage,
-    "Guardar skin",
-    "Good"
-)
+local CaptureEditor = Button(EditSkinPage, "Cargar apariencia actual", "Button")
+local ApplyEditor = Button(EditSkinPage, "Aplicar editor", "Accent")
+local SaveSkin = Button(EditSkinPage, "Guardar skin", "Good")
 
 local function EditorData()
     local data = DeepCopy(
@@ -3425,7 +3592,6 @@ Connect(CaptureEditor.MouseButton1Click, function()
     C.EditorPants = tostring(data.Pants or 0)
     C.EditorFace = tostring(data.Face or 0)
     C.EditorHair = tostring(data.HairAccessory or "")
-
     RefreshControls()
 end)
 
@@ -3446,9 +3612,7 @@ Connect(CopySkin.MouseButton1Click, function()
 
     if not data then
         local ok, description = pcall(function()
-            return Players:GetHumanoidDescriptionFromUserId(
-                player.UserId
-            )
+            return Players:GetHumanoidDescriptionFromUserId(player.UserId)
         end)
 
         if ok then
@@ -3533,12 +3697,7 @@ for _, preset in ipairs(SkinPresets) do
     end
 end
 
-TextControl(
-    SavedSkinPage,
-    "SkinName",
-    "Nombre de skin guardada",
-    "Mi skin"
-)
+TextControl(SavedSkinPage, "SkinName", "Nombre de skin guardada", "Mi skin")
 
 local LoadSavedSkin = Button(
     SavedSkinPage,
@@ -3605,12 +3764,7 @@ local function RefreshSavedSkinList()
     table.sort(names)
 
     for _, name in ipairs(names) do
-        local button = Button(
-            SavedSkinList,
-            "Cargar: " .. name,
-            "Button"
-        )
-
+        local button = Button(SavedSkinList, "Cargar: " .. name, "Button")
         button.Size = UDim2.new(1, -12, 0, 31)
 
         Connect(button.MouseButton1Click, function()
@@ -3618,9 +3772,7 @@ local function RefreshSavedSkinList()
 
             if not encoded and type(readfile) == "function" then
                 pcall(function()
-                    encoded = readfile(
-                        SkinFolder .. "/" .. name .. ".json"
-                    )
+                    encoded = readfile(SkinFolder .. "/" .. name .. ".json")
                 end)
             end
 
@@ -3650,10 +3802,7 @@ Connect(SaveSkin.MouseButton1Click, function()
 
     if type(writefile) == "function" then
         local ok, err = pcall(function()
-            writefile(
-                SkinFolder .. "/" .. name .. ".json",
-                encoded
-            )
+            writefile(SkinFolder .. "/" .. name .. ".json", encoded)
         end)
 
         if not ok then
@@ -3672,9 +3821,7 @@ Connect(LoadSavedSkin.MouseButton1Click, function()
 
     if not encoded and type(readfile) == "function" then
         pcall(function()
-            encoded = readfile(
-                SkinFolder .. "/" .. name .. ".json"
-            )
+            encoded = readfile(SkinFolder .. "/" .. name .. ".json")
         end)
     end
 
@@ -3730,17 +3877,8 @@ local ApplyAppearance = Button(
 )
 
 local MenuKeyButton = Button(MenuPage, "", "Button")
-local ClearMenuKey = Button(
-    MenuPage,
-    "Quitar tecla del menu",
-    "Danger"
-)
-
-local Panic = Button(
-    MenuPage,
-    "PANICO: restaurar y cerrar",
-    "Danger"
-)
+local ClearMenuKey = Button(MenuPage, "Quitar tecla del menu", "Danger")
+local Panic = Button(MenuPage, "PANICO: restaurar y cerrar", "Danger")
 
 local function SyncMenuKey()
     MenuKeyButton.Text =
@@ -3830,30 +3968,11 @@ SyncMenuKey()
 local ConfigFolder = "UniversalControlV4Configs"
 local ConfigMemory = {}
 
-TextControl(
-    ConfigPage,
-    "ConfigName",
-    "Nombre",
-    "Mi configuracion"
-)
+TextControl(ConfigPage, "ConfigName", "Nombre", "Mi configuracion")
 
-local SaveConfig = Button(
-    ConfigPage,
-    "Guardar configuracion",
-    "Good"
-)
-
-local LoadConfig = Button(
-    ConfigPage,
-    "Cargar configuracion escrita",
-    "Accent"
-)
-
-local DeleteConfig = Button(
-    ConfigPage,
-    "Borrar configuracion escrita",
-    "Danger"
-)
+local SaveConfig = Button(ConfigPage, "Guardar configuracion", "Good")
+local LoadConfig = Button(ConfigPage, "Cargar configuracion escrita", "Accent")
+local DeleteConfig = Button(ConfigPage, "Borrar configuracion escrita", "Danger")
 
 local ConfigList = New("ScrollingFrame", {
     Size = UDim2.new(1, -4, 0, 230),
@@ -3915,25 +4034,19 @@ local function SaveConfiguration()
     ConfigMemory[name] = encoded
 
     if type(writefile) == "function" then
-            local ok, err = pcall(function()
+        local ok, err = pcall(function()
             if type(makefolder) == "function"
                 and type(isfolder) == "function"
                 and not isfolder(ConfigFolder) then
                 makefolder(ConfigFolder)
             end
 
-            writefile(
-                ConfigFolder .. "/" .. name .. ".json",
-                encoded
-            )
+            writefile(ConfigFolder .. "/" .. name .. ".json", encoded)
         end)
 
         if not ok then
             RefreshConfigs()
-            Notify(
-                "Guardada solo en esta sesion: " .. tostring(err),
-                true
-            )
+            Notify("Guardada solo en esta sesion: " .. tostring(err), true)
             return
         end
     end
@@ -3954,9 +4067,7 @@ LoadConfiguration = function(name)
 
     if not encoded and type(readfile) == "function" then
         pcall(function()
-            encoded = readfile(
-                ConfigFolder .. "/" .. name .. ".json"
-            )
+            encoded = readfile(ConfigFolder .. "/" .. name .. ".json")
         end)
     end
 
@@ -4048,7 +4159,6 @@ LoadConfiguration = function(name)
 
     SyncMenuKey()
     ApplyTheme()
-
     RestoreWeaponPatches()
     PatchAllWeapons()
 
@@ -4117,12 +4227,7 @@ RefreshConfigs = function()
     end
 
     for _, name in ipairs(names) do
-        local button = Button(
-            ConfigList,
-            "Cargar: " .. name,
-            "Button"
-        )
-
+        local button = Button(ConfigList, "Cargar: " .. name, "Button")
         button.Size = UDim2.new(1, -12, 0, 31)
 
         Connect(button.MouseButton1Click, function()
@@ -4141,7 +4246,6 @@ Connect(DeleteConfig.MouseButton1Click, function()
     DeleteConfiguration(C.ConfigName)
 end)
 
--- ACTIVACION DE FUNCIONES
 local function AimAt(camera, target, delta)
     local current = camera.CFrame
     local offset = target.Position - current.Position
@@ -4225,7 +4329,7 @@ SetFeature = function(name, enabled)
 
     elseif name == "Aimbot" then
         AimPlayer = nil
-        Candidate = nil
+                Candidate = nil
 
     elseif name == "ESP" then
         if enabled then
@@ -4386,7 +4490,7 @@ local function UpdateCircle(
         or PaletteColor(color)
 end
 
--- RENDER: CAMARA, AIMBOT, ESP Y OVERLAY
+-- CAMARA, AIMBOT, ESP Y OVERLAY
 Connect(RS.RenderStepped, function(delta)
     if not Alive then
         return
@@ -4498,7 +4602,7 @@ Connect(RS.RenderStepped, function(delta)
 
     ESPTime += delta
 
-    if ESPTime >= 0.12 then
+    if ESPTime >= 0.03 then
         ESPTime = 0
 
         if States.ESP then

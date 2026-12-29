@@ -115,7 +115,6 @@ local C = {
     CrosshairColor = "Rojo",
     CrosshairSize = 12,
     CameraFOV = 80,
-    AspectExtra = 10,
 
     SpawnShape = "Pelota",
     SpawnX = 5,
@@ -177,6 +176,11 @@ local C = {
     ChamsXRay = true,
     HPNames = true,
     HPNamesSize = 18,
+    HPNamesMaxDistance = 3000,
+    HPNamesShowDistance = true,
+    ChamsOutlineColor = "Blanco",
+    ChamsFillTransparency = 0.58,
+    ChamsOutlineTransparency = 0.08,
 
     RadarSize = 150,
     RadarRange = 800,
@@ -607,7 +611,7 @@ local Title = New("TextLabel", {
     Position = UDim2.fromOffset(16, 5),
     Size = UDim2.new(1, -190, 0, 25),
     BackgroundTransparency = 1,
-    Text = "UNIVERSAL CONTROL V4",
+    Text = "UNIVERSAL CONTROL V5",
     TextXAlignment = Enum.TextXAlignment.Left,
     Font = Enum.Font.GothamBlack,
     TextSize = 17,
@@ -1073,10 +1077,14 @@ end
 local HitboxParts = {}
 local RadarObjects = {}
 local ChamsFolders = {}
-local ViewmodelBackup = nil
+local ViewmodelBackup = setmetatable({}, {__mode = "k"})
 local WaterBackup = nil
 local CameraBackup = nil
 local ChamClock = 0
+local AspectCamera = nil
+local AspectBaseFOV = nil
+local ViewmodelClock = 0
+local HPNameObjects = {}
 
 local function SyncFeature(name)
     local feature = Features[name]
@@ -1185,18 +1193,11 @@ local function Feature(parent, name, key, mode)
 end
 
 local function Number(parent, key, text, minimum, maximum, step)
-    -- Evita que la interfaz se rompa si falta un valor en C.
-    local currentValue = tonumber(C[key])
-    if currentValue == nil then
-        currentValue = minimum
-        C[key] = currentValue
-    end
-
     step = step or (
         (
             minimum % 1 ~= 0
             or maximum % 1 ~= 0
-            or currentValue % 1 ~= 0
+            or C[key] % 1 ~= 0
         ) and 0.01 or 1
     )
 
@@ -1916,10 +1917,15 @@ Bool(ServerPage, "ZoomHoldRight", "Zoom con clic derecho")
 
 -- EXTRA VISUAL
 Feature(ChamsPage, "Chams Locales", nil, "Toggle")
-ColorControl(ChamsPage, "ChamsColor", "Color de chams")
-Bool(ChamsPage, "ChamsXRay", "Chams a traves de paredes")
-Bool(ChamsPage, "HPNames", "Nombres sobre jugadores")
+ColorControl(ChamsPage, "ChamsColor", "Color de relleno")
+ColorControl(ChamsPage, "ChamsOutlineColor", "Color de contorno")
+Bool(ChamsPage, "ChamsXRay", "Mostrar a traves de paredes")
+Number(ChamsPage, "ChamsFillTransparency", "Transparencia del relleno", 0, 1)
+Number(ChamsPage, "ChamsOutlineTransparency", "Transparencia del contorno", 0, 1)
+Bool(ChamsPage, "HPNames", "Nombres y vida sobre jugadores")
 Number(ChamsPage, "HPNamesSize", "Tamaño del texto", 10, 40)
+Number(ChamsPage, "HPNamesMaxDistance", "Distancia maxima de etiquetas", 100, 10000)
+Bool(ChamsPage, "HPNamesShowDistance", "Mostrar distancia en etiquetas")
 
 Feature(RadarPage, "Radar Minimapa", "M", "Toggle")
 Number(RadarPage, "RadarSize", "Tamaño del radar", 80, 300)
@@ -2367,18 +2373,29 @@ local function ApplyJumpBuoys()
     end
 end
 
--- Aspecto
+-- Aspecto: simula un campo de vision mas amplio sin forzar valores invalidos.
 local AspectValue = New("NumberValue", {
     Name = "UC4Aspect_" .. ID,
-    Value = 1
+    Value = 0
 }, workspace)
 
-Connect(AspectValue:GetPropertyChangedSignal("Value"), function()
+local function ApplyAspectFOV()
     local camera = workspace.CurrentCamera
-    if camera then
-        camera.FieldOfView = AspectValue.Value
+    if not camera then return end
+    if States["Radio Aspecto"] and not States["Zoom FOV"] and not States["FOV personalizado"] then
+        if AspectCamera ~= camera then
+            AspectCamera = camera
+            AspectBaseFOV = camera.FieldOfView
+        end
+        camera.FieldOfView = math.clamp((AspectBaseFOV or camera.FieldOfView) + C.AspectExtra, 30, 120)
+    elseif AspectCamera then
+        if AspectCamera == camera and AspectBaseFOV then
+            camera.FieldOfView = AspectBaseFOV
+        end
+        AspectCamera = nil
+        AspectBaseFOV = nil
     end
-end)
+end
 
 -- Radar
 local RadarFrame = New("Frame", {
@@ -2411,6 +2428,45 @@ for index = 1, 60 do
     Corner(RadarObjects[index], 999)
 end
 
+local RadarHorizontal = New("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(1, -18, 0, 1),
+    BorderSizePixel = 0,
+    BackgroundColor3 = Color3.fromRGB(180, 190, 205),
+    BackgroundTransparency = 0.72,
+    ZIndex = 60
+}, RadarFrame)
+local RadarVertical = New("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(0, 1, 1, -18),
+    BorderSizePixel = 0,
+    BackgroundColor3 = Color3.fromRGB(180, 190, 205),
+    BackgroundTransparency = 0.72,
+    ZIndex = 60
+}, RadarFrame)
+local RadarCenter = New("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(7, 7),
+    BorderSizePixel = 0,
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+    ZIndex = 63
+}, RadarFrame)
+Corner(RadarCenter, 999)
+local RadarNorth = New("TextLabel", {
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.new(0.5, 0, 0, 3),
+    Size = UDim2.fromOffset(22, 16),
+    BackgroundTransparency = 1,
+    Text = "N",
+    Font = Enum.Font.GothamBlack,
+    TextSize = 10,
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    ZIndex = 64
+}, RadarFrame)
+
 -- Water
 local function ApplyWater()
     if WaterBackup then
@@ -2433,87 +2489,133 @@ local function ApplyWater()
     end
 end
 
--- Chams
+-- Chams: Highlight nativo, estable y sin modificar las partes del personaje.
+local function ClearChams(player)
+    local highlight = ChamsFolders[player]
+    if highlight then
+        pcall(function() highlight:Destroy() end)
+        ChamsFolders[player] = nil
+    end
+end
+
 local function UpdateChams()
     local camera = workspace.CurrentCamera
+    if not camera then return end
+
     for _, player in ipairs(Players:GetPlayers()) do
         local char = player.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if player == LP or not char or not hum or hum.Health <= 0 then
-            local folder = player._chams
-            if folder then folder:Destroy() player._chams = nil end
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+
+        if player == LP or not char or not hum or hum.Health <= 0 or not root then
+            ClearChams(player)
         else
-            local dist = hum.RootPart
-                and (hum.RootPart.Position - camera.CFrame.Position).Magnitude
-                or math.huge
-            if dist > C.ESPDistance or not States["Chams Locales"] then
-                if player._chams then
-                    player._chams:Destroy()
-                    player._chams = nil
-                end
+            local distance = (root.Position - camera.CFrame.Position).Magnitude
+            if distance > C.ESPDistance or not States["Chams Locales"] then
+                ClearChams(player)
             else
-                if not player._chams then
-                    local folder = Instance.new("Folder")
-                    folder.Name = "UC4Chams"
-                    folder.Parent = char
-                    player._chams = folder
+                local highlight = ChamsFolders[player]
+                if not highlight or not highlight.Parent then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "UC4_PlayerHighlight"
+                    highlight.Adornee = char
+                    highlight.Parent = OverlayGUI
+                    ChamsFolders[player] = highlight
                 end
-                local color = PaletteColor(C.ChamsColor)
-                for _, part in ipairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                        local box = part:FindFirstChild("UC4Box")
-                        if not box then
-                            box = Instance.new("BoxHandleAdornment")
-                            box.Name = "UC4Box"
-                            box.Adornee = part
-                            box.AlwaysOnTop = C.ChamsXRay
-                            box.ZIndex = 5
-                            box.Size = part.Size
-                            box.Color3 = color
-                            box.Transparency = 0.55
-                            box.Parent = player._chams
-                        end
-                        box.Color3 = color
-                        box.AlwaysOnTop = C.ChamsXRay
-                    end
-                end
+
+                highlight.Adornee = char
+                highlight.Enabled = true
+                highlight.FillColor = PaletteColor(C.ChamsColor)
+                highlight.OutlineColor = PaletteColor(C.ChamsOutlineColor)
+                highlight.FillTransparency = math.clamp(C.ChamsFillTransparency, 0, 1)
+                highlight.OutlineTransparency = math.clamp(C.ChamsOutlineTransparency, 0, 1)
+                highlight.DepthMode = C.ChamsXRay
+                    and Enum.HighlightDepthMode.AlwaysOnTop
+                    or Enum.HighlightDepthMode.Occluded
             end
         end
     end
 end
 
--- HP Names
+Connect(Players.PlayerRemoving, function(player)
+    ClearChams(player)
+    local item = HPNameObjects[player]
+    if item and item.Gui then pcall(function() item.Gui:Destroy() end) end
+    HPNameObjects[player] = nil
+end)
+
+-- HP Names: BillboardGui persistente para evitar parpadeos y recreaciones constantes.
 local HPNamesFolder = New("Folder", {
     Name = "UC4HPNames_" .. ID
 }, OverlayGUI)
 
-local function UpdateHPNames()
-    for _, child in ipairs(HPNamesFolder:GetChildren()) do
-        child:Destroy()
+local function RemoveHPName(player)
+    local item = HPNameObjects[player]
+    if item and item.Gui then
+        pcall(function() item.Gui:Destroy() end)
     end
-    if not States.HPNames then return end
+    HPNameObjects[player] = nil
+end
+
+local function UpdateHPNames()
     local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    if not States.HPNames then
+        for player in pairs(HPNameObjects) do RemoveHPName(player) end
+        return
+    end
+
+    local active = {}
     for _, player in ipairs(Players:GetPlayers()) do
         local char = player.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local head = char and char:FindFirstChild("Head")
-        if player ~= LP and hum and hum.Health > 0 and head then
-            local pos = camera:WorldToViewportPoint(head.Position + Vector3.new(0, 2.5, 0))
-            if pos.Z > 0 then
-                local label = New("TextLabel", {
-                    Position = UDim2.fromOffset(pos.X - 60, pos.Y - 30),
-                    Size = UDim2.fromOffset(120, 20),
-                    BackgroundTransparency = 1,
-                    Text = player.DisplayName .. " [HP:" .. math.floor(hum.Health) .. "]",
-                    Font = Enum.Font.GothamBold,
-                    TextSize = C.HPNamesSize,
-                    TextColor3 = Color3.fromRGB(255, 80, 80),
-                    TextStrokeColor3 = Color3.new(0, 0, 0),
-                    TextStrokeTransparency = 0.2,
-                    ZIndex = 55
-                }, HPNamesFolder)
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+
+        if player ~= LP and hum and hum.Health > 0 and head and root then
+            local distance = (root.Position - camera.CFrame.Position).Magnitude
+            if distance <= C.HPNamesMaxDistance then
+                active[player] = true
+                local item = HPNameObjects[player]
+                if not item or not item.Gui or not item.Gui.Parent or item.Head ~= head then
+                    RemoveHPName(player)
+                    local gui = Instance.new("BillboardGui")
+                    gui.Name = "UC4_HPLabel"
+                    gui.Adornee = head
+                    gui.AlwaysOnTop = true
+                    gui.Size = UDim2.fromOffset(190, 34)
+                    gui.StudsOffset = Vector3.new(0, 2.8, 0)
+                    gui.MaxDistance = C.HPNamesMaxDistance
+                    gui.Parent = HPNamesFolder
+
+                    local label = Instance.new("TextLabel")
+                    label.Name = "Text"
+                    label.Size = UDim2.fromScale(1, 1)
+                    label.BackgroundTransparency = 1
+                    label.Font = Enum.Font.GothamBold
+                    label.TextStrokeColor3 = Color3.new(0, 0, 0)
+                    label.TextStrokeTransparency = 0.2
+                    label.TextColor3 = PaletteColor("Rojo")
+                    label.TextSize = C.HPNamesSize
+                    label.Parent = gui
+                    item = {Gui = gui, Label = label, Head = head}
+                    HPNameObjects[player] = item
+                end
+
+                local textValue = player.DisplayName .. "  |  " .. math.floor(hum.Health) .. " HP"
+                if C.HPNamesShowDistance then
+                    textValue ..= "  |  " .. math.floor(distance) .. "m"
+                end
+                item.Label.Text = textValue
+                item.Label.TextSize = C.HPNamesSize
+                item.Gui.MaxDistance = C.HPNamesMaxDistance
             end
         end
+    end
+
+    for player in pairs(HPNameObjects) do
+        if not active[player] then RemoveHPName(player) end
     end
 end
 
@@ -3056,7 +3158,7 @@ Connect(OpenCrate.MouseButton1Click, function()
 end)
 
 -- SKINS
-local SkinFolder = "UniversalControlV4Skins"
+local SkinFolder = "UniversalControlV5Skins"
 local SkinMemory = {}
 local CurrentSkin
 local OriginalSkin
@@ -3759,6 +3861,8 @@ RefreshAppearance = function()
     end
 end
 
+local RefreshThemeGallery
+
 local function ApplyTheme()
     for _, entry in ipairs(Painted) do
         local object, property, key =
@@ -3774,6 +3878,7 @@ local function ApplyTheme()
     end
 
     RefreshAppearance()
+    if RefreshThemeGallery then RefreshThemeGallery() end
 end
 
 Connect(ThemeButton.MouseButton1Click, function()
@@ -3805,6 +3910,99 @@ Connect(ClearMenuKey.MouseButton1Click, function()
 end)
 
 SyncMenuKey()
+
+-- Galeria visual de temas: busqueda, vista previa y seleccion directa.
+Label(ThemePage, "GALERIA DE TEMAS | Selecciona una tarjeta para aplicar su paleta.", 30)
+local ThemeSearch = New("TextBox", {
+    Size = UDim2.new(1, -4, 0, 32),
+    BackgroundColor3 = TC("Input"),
+    BorderSizePixel = 0,
+    PlaceholderText = "Buscar tema por nombre...",
+    Text = "",
+    ClearTextOnFocus = false,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, ThemePage)
+Paint(ThemeSearch, "TextColor3", "Text")
+Corner(ThemeSearch, 7)
+local ThemeSearchPadding = New("UIPadding", {
+    PaddingLeft = UDim.new(0, 10),
+    PaddingRight = UDim.new(0, 8)
+}, ThemeSearch)
+
+local ThemeGallery = New("ScrollingFrame", {
+    Size = UDim2.new(1, -4, 0, 230),
+    BackgroundColor3 = TC("Panel2"),
+    BorderSizePixel = 0,
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    ScrollBarImageColor3 = TC("Accent")
+}, ThemePage)
+Paint(ThemeGallery, "BackgroundColor3", "Panel2")
+Corner(ThemeGallery, 8)
+New("UIGridLayout", {
+    CellSize = UDim2.new(0.5, -8, 0, 34),
+    CellPadding = UDim2.fromOffset(6, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, ThemeGallery)
+New("UIPadding", {
+    PaddingTop = UDim.new(0, 7),
+    PaddingLeft = UDim.new(0, 7),
+    PaddingRight = UDim.new(0, 7),
+    PaddingBottom = UDim.new(0, 7)
+}, ThemeGallery)
+local ThemeGalleryButtons = {}
+
+RefreshThemeGallery = function()
+    local query = string.lower(ThemeSearch.Text or "")
+    for index, theme in ipairs(Themes) do
+        local button = ThemeGalleryButtons[index]
+        if button then
+            local matches = query == "" or string.find(string.lower(theme.Name), query, 1, true) ~= nil
+            button.Visible = matches
+            button.Text = (index == C.Theme and "✓  " or "") .. theme.Name
+            button.BackgroundColor3 = theme.Button
+            button.TextColor3 = theme.Text
+            local stroke = button:FindFirstChildOfClass("UIStroke")
+            if stroke then
+                stroke.Color = theme.Accent
+                stroke.Thickness = index == C.Theme and 2 or 1
+                stroke.Transparency = index == C.Theme and 0 or 0.55
+            end
+        end
+    end
+end
+
+for index, theme in ipairs(Themes) do
+    local card = New("TextButton", {
+        Size = UDim2.new(0.5, -8, 0, 34),
+        BackgroundColor3 = theme.Button,
+        BorderSizePixel = 0,
+        Text = theme.Name,
+        TextColor3 = theme.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        AutoButtonColor = true,
+        LayoutOrder = index
+    }, ThemeGallery)
+    Corner(card, 7)
+    New("UIStroke", {
+        Color = theme.Accent,
+        Thickness = 1,
+        Transparency = 0.55
+    }, card)
+    ThemeGalleryButtons[index] = card
+    Connect(card.MouseButton1Click, function()
+        C.Theme = index
+        ApplyTheme()
+        RefreshThemeGallery()
+        Notify("Tema aplicado: " .. Themes[index].Name, false)
+    end)
+end
+Connect(ThemeSearch:GetPropertyChangedSignal("Text"), RefreshThemeGallery)
+RefreshThemeGallery()
 
 Bool(ThemePage, "Decorations", "Activar decoracion")
 Bool(ThemePage, "DecorationAnimation", "Animar decoracion")
@@ -3932,6 +4130,10 @@ Connect(RS.RenderStepped, function(delta)
     end
 
     local time = os.clock()
+    if C.UIGradient then
+        TopGradient.Rotation = (125 + time * 5) % 360
+        MainGradient.Rotation = (125 - time * 2.5) % 360
+    end
 
     for index, entry in ipairs(DecorationNodes) do
         local object = entry.Object
@@ -3952,7 +4154,7 @@ Connect(RS.RenderStepped, function(delta)
 end)
 
 -- CONFIGURACIONES
-local ConfigFolder = "UniversalControlV4Configs"
+local ConfigFolder = "UniversalControlV5Configs"
 local ConfigMemory = {}
 
 TextControl(ConfigPage, "ConfigName", "Nombre", "Mi configuracion")
@@ -4290,13 +4492,44 @@ function SetFeature(name, enabled)
         RadarFrame.Size = UDim2.fromOffset(C.RadarSize, C.RadarSize)
         return
 
-    elseif name == "Chams Locales" and not enabled then
-        for folder in pairs(ChamsFolders) do
-            if folder and folder.Parent then
-                folder:Destroy()
+    elseif name == "Radio Aspecto" then
+        if enabled then
+            AspectCamera = nil
+            AspectBaseFOV = nil
+            ApplyAspectFOV()
+        else
+            ApplyAspectFOV()
+        end
+        return
+
+    elseif name == "No Viewmodel" then
+        local char = LP.Character
+        if char then
+            for _, tool in ipairs(char:GetChildren()) do
+                if tool:IsA("Tool") then
+                    for _, part in ipairs(tool:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            if enabled then
+                                if ViewmodelBackup[part] == nil then
+                                    ViewmodelBackup[part] = part.LocalTransparencyModifier
+                                end
+                                part.LocalTransparencyModifier = 1
+                            else
+                                local original = ViewmodelBackup[part]
+                                if original ~= nil then part.LocalTransparencyModifier = original end
+                                ViewmodelBackup[part] = nil
+                            end
+                        end
+                    end
+                end
             end
         end
-        table.clear(ChamsFolders)
+        return
+
+    elseif name == "Chams Locales" and not enabled then
+        for player in pairs(ChamsFolders) do
+            ClearChams(player)
+        end
         return
 
     elseif name == "Zoom FOV" then
@@ -4529,6 +4762,30 @@ Connect(RS.RenderStepped, function(delta)
         camera.FieldOfView = C.CameraFOV
     end
 
+    ApplyAspectFOV()
+
+    ViewmodelClock += delta
+    if ViewmodelClock >= 0.25 then
+        ViewmodelClock = 0
+        if States["No Viewmodel"] then
+            local character = LP.Character
+            if character then
+                for _, tool in ipairs(character:GetChildren()) do
+                    if tool:IsA("Tool") then
+                        for _, part in ipairs(tool:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                if ViewmodelBackup[part] == nil then
+                                    ViewmodelBackup[part] = part.LocalTransparencyModifier
+                                end
+                                part.LocalTransparencyModifier = 1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     local viewport = camera.ViewportSize
     local center = viewport / 2
 
@@ -4597,6 +4854,9 @@ Connect(RS.RenderStepped, function(delta)
         local yaw = math.atan2(look.X, look.Z)
 
         RadarFrame.Size = UDim2.fromOffset(C.RadarSize, C.RadarSize)
+        RadarStroke.Color = TC("Border")
+        RadarCenter.BackgroundColor3 = TC("Accent")
+        RadarNorth.TextColor3 = TC("Text")
 
         local index = 0
         local radius = C.RadarSize / 2
@@ -4616,14 +4876,14 @@ Connect(RS.RenderStepped, function(delta)
 
                     if dist <= maxRange then
                         if States.RadarRotate then
-                            offset = CFrame.new(
-                                Vector3.zero,
-                                CFrame.new(Vector3.zero, offset).LookVector
-                            ):PointToObjectSpace(offset)
+                            local localOffset = camera.CFrame:VectorToObjectSpace(offset)
+                            offset = Vector3.new(localOffset.X, 0, -localOffset.Z)
+                        else
+                            offset = Vector3.new(offset.X, 0, -offset.Z)
                         end
 
-                        local ngx = offset.X / maxRange * radius
-                        local ngz = offset.Z / maxRange * radius
+                        local ngx = math.clamp(offset.X / maxRange, -1, 1) * (radius - 9)
+                        local ngz = math.clamp(offset.Z / maxRange, -1, 1) * (radius - 9)
                         index += 1
                         local dot = RadarObjects[index]
                         dot.Position = UDim2.new(
@@ -5246,6 +5506,15 @@ local function Shutdown()
 
     if AspectValue then AspectValue:Destroy() end
     if RadarFrame then RadarFrame:Destroy() end
+    for player in pairs(ChamsFolders) do ClearChams(player) end
+    for player in pairs(HPNameObjects) do RemoveHPName(player) end
+    for part, original in pairs(ViewmodelBackup) do
+        if part and part.Parent then part.LocalTransparencyModifier = original end
+        ViewmodelBackup[part] = nil
+    end
+    if AspectCamera and AspectBaseFOV and AspectCamera.Parent then
+        AspectCamera.FieldOfView = AspectBaseFOV
+    end
     if HPNamesFolder then HPNamesFolder:Destroy() end
 
     if CameraBackup then
@@ -5411,3 +5680,5 @@ Notify(
     "Menu cargado. RightControl muestra u oculta la interfaz.",
     false
 )
+
+1. Necesito que arregles el cheat, cuando lo ejecuto pone que esta cargando todo el rato y no me deja activar ninguna funcion, ni mover la gui, ni cerrarlo.

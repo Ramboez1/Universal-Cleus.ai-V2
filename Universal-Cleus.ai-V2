@@ -858,6 +858,11 @@ local MenuKey = Enum.KeyCode.RightControl
 local Capturing
 local SetFeature
 
+local RefreshControls
+local RefreshAppearance
+local ApplyTheme
+local StopSpectateNow
+
 local function SyncFeature(name)
     local feature = Features[name]
 
@@ -1161,7 +1166,7 @@ local function TextControl(parent, key, text, placeholder)
     local box = Panel("TextBox", {
         Position = UDim2.fromOffset(8, 21),
         Size = UDim2.new(1, -16, 0, 20),
-        Text = tostring(C[key]),
+        Text = tostring(C[key] or ""),
         PlaceholderText = placeholder or "",
         Font = Enum.Font.GothamBold,
         TextSize = 11,
@@ -1176,13 +1181,14 @@ local function TextControl(parent, key, text, placeholder)
     end)
 
     table.insert(Refreshers, function()
-        box.Text = tostring(C[key])
+        box.Text = tostring(C[key] or "")
     end)
 end
 
-local function RefreshControls()
+RefreshControls = function()
     for _, callback in ipairs(Refreshers) do
-        callback()
+        local ok, err = pcall(callback)
+        if not ok then warn("Refresh " .. tostring(err)) end
     end
 end
 
@@ -2231,7 +2237,7 @@ Connect(UnfreezeAll.MouseButton1Click, function()
     for player in pairs(Frozen) do Unfreeze(player) end
 end)
 
-local function StopSpectateNow()
+StopSpectateNow = function()
     if SpectateConnection then
         SpectateConnection:Disconnect()
         SpectateConnection = nil
@@ -3023,7 +3029,9 @@ local Joints = {
     {"RightLowerLeg", "RightFoot"}
 }
 
-local function UpdateESP()
+local UpdateESP
+
+UpdateESP = function()
     local camera = workspace.CurrentCamera
     if not camera then return end
 
@@ -3938,7 +3946,7 @@ RefreshAppearance = function()
     end
 end
 
-local function ApplyTheme()
+ApplyTheme = function()
     for _, entry in ipairs(Painted) do
         local object, property, key = entry[1], entry[2], entry[3]
 
@@ -4726,7 +4734,7 @@ Connect(Players.PlayerRemoving, function(player)
     Unfreeze(player)
 
     if Spectating == player then
-        StopSpectateNow()
+        if StopSpectateNow then StopSpectateNow() end
     end
 end)
 
@@ -4858,7 +4866,7 @@ Connect(LP.CharacterAdded, function(character)
     LastSafe = nil
     Candidate = nil
     AimPlayer = nil
-    StopSpectateNow()
+    if StopSpectateNow then StopSpectateNow() end
 
     StopFly()
     RestoreNoclip()
@@ -5037,8 +5045,8 @@ RefreshTargetList()
 RefreshWeaponList()
 RefreshSavedSkinList()
 RefreshConfigs()
-RefreshControls()
-RefreshAppearance()
+if RefreshControls then RefreshControls() end
+if RefreshAppearance then RefreshAppearance() end
 SelectTab("MOVIMIENTO")
 
 task.delay(1, function()

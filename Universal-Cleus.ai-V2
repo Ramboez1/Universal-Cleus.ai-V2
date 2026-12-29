@@ -5712,3 +5712,8 @@ Connect(RS.RenderStepped, function(delta)
         end
     end
 end)
+
+Notify(
+    "Menu cargado. RightControl muestra u oculta la interfaz.",
+    false
+)

@@ -29,6 +29,7 @@ local Connections = {}
 local Refreshers = {}
 local Painted = {}
 local Features = {}
+local FeatureRows = {}
 local FeatureOrder = {}
 local States = {}
 local Binds = {}
@@ -56,10 +57,10 @@ local C = {
     FreecamFreeze = true,
 
     AimFOV = 120,
-    AimSmooth = 5,
+    AimSmooth = 18,
     AimDistance = 1000,
     AimPrediction = 0,
-    AimReaction = 0.15,
+    AimReaction = 0.05,
     AimMaxTurn = 360,
     AimPart = "Head",
     AimPriority = "FOV",
@@ -131,6 +132,7 @@ local C = {
     CrateName = "",
     VehicleName = "",
     TargetPlayer = "",
+    InventoryTarget = "",
     VoidHeight = -120,
 
     LegitMode = true,
@@ -314,7 +316,6 @@ local Themes = {
         "01001000 01000001 01000011 01001011", 0, 2)
 }
 
--- 43 TEMAS EXTRA
 local ExtraThemeSpecs = {
     {"Obsidiana", 0.70, 0.60, 0.55, "OBSIDIANA ## PIEDRA ##"},
     {"Cobalto", 0.61, 0.95, 1.00, "COBALTO :: AZUL :: COBALTO"},
@@ -624,9 +625,31 @@ Panel("Frame", {
     BorderSizePixel = 0
 }, Top, "Accent")
 
+local SearchBar = Panel("Frame", {
+    Position = UDim2.fromOffset(10, 62),
+    Size = UDim2.fromOffset(780, 30),
+    BorderSizePixel = 0
+}, Main, "Input")
+
+Corner(SearchBar, 6)
+
+local SearchBox = New("TextBox", {
+    Size = UDim2.new(1, -16, 1, 0),
+    Position = UDim2.fromOffset(8, 0),
+    BackgroundTransparency = 1,
+    PlaceholderText = "Buscar funcion (spinbot, aim, esp, fly...)",
+    Text = "",
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ClearTextOnFocus = false
+}, SearchBar)
+
+Paint(SearchBox, "TextColor3", "Text")
+
 local TabBar = Panel("ScrollingFrame", {
-    Position = UDim2.fromOffset(10, 68),
-    Size = UDim2.fromOffset(142, 570),
+    Position = UDim2.fromOffset(10, 100),
+    Size = UDim2.fromOffset(142, 542),
     BorderSizePixel = 0,
     CanvasSize = UDim2.new(),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -648,8 +671,8 @@ New("UIPadding", {
 }, TabBar)
 
 local Content = New("Frame", {
-    Position = UDim2.fromOffset(162, 68),
-    Size = UDim2.fromOffset(626, 570),
+    Position = UDim2.fromOffset(162, 100),
+    Size = UDim2.fromOffset(626, 542),
     BackgroundTransparency = 1
 }, Main)
 
@@ -812,6 +835,7 @@ local FreecamPage = MovementTab("Freecam")
 local SelfPage = PlayersTab("Yo")
 local OtherPage = PlayersTab("Otro Player")
 local InteractionPage = PlayersTab("Interaccion")
+local InventoryPage = PlayersTab("Inventario")
 
 local AimPage = CombatTab("Aimbot")
 local TriggerPage = CombatTab("Trigger y Rapid")
@@ -906,6 +930,8 @@ local function Feature(parent, name, key, mode)
         Key = bind,
         Mode = modeButton
     }
+
+    table.insert(FeatureRows, {Name = name, Row = row, Page = parent})
 
     SyncFeature(name)
 
@@ -1406,10 +1432,107 @@ local UnfreezeAll = Button(InteractionPage, "Descongelar a todos", "Danger")
 local SpectatePlayer = Button(InteractionPage, "Espectar objetivo", "Button")
 local StopSpectate = Button(InteractionPage, "Dejar de espectar", "Button")
 
+-- INVENTARIO
+TextControl(InventoryPage, "InventoryTarget", "Jugador a inspeccionar", "Nombre (vacio = yo)")
+local ScanInventory = Button(InventoryPage, "Escanear inventario", "Accent")
+local InventoryStatus = Label(InventoryPage, "Aun no escaneado.", 24)
+
+local InventoryList = New("ScrollingFrame", {
+    Size = UDim2.new(1, -4, 0, 420),
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    BorderSizePixel = 0
+}, InventoryPage)
+
+Paint(InventoryList, "BackgroundColor3", "Panel")
+Corner(InventoryList)
+
+New("UIListLayout", {
+    Padding = UDim.new(0, 4),
+    SortOrder = Enum.SortOrder.Name
+}, InventoryList)
+
+New("UIPadding", {
+    PaddingTop = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 6),
+    PaddingRight = UDim.new(0, 6),
+    PaddingBottom = UDim.new(0, 6)
+}, InventoryList)
+
+Connect(ScanInventory.MouseButton1Click, function()
+    for _, child in ipairs(InventoryList:GetChildren()) do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    local query = C.InventoryTarget
+    local target = (query ~= "" and FindPlayer(query)) or LP
+
+    if not target then
+        InventoryStatus.Text = "Jugador no encontrado."
+        return
+    end
+
+    local backpack = target:FindFirstChild("Backpack")
+    local equipped = target.Character
+        and target.Character:FindFirstChildOfClass("Tool")
+    local found = 0
+
+    local function Row(text, color)
+        local row = New("TextLabel", {
+            Size = UDim2.new(1, -8, 0, 26),
+            BackgroundTransparency = 1,
+            Text = text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Font = Enum.Font.Gotham,
+            TextSize = 12
+        }, InventoryList)
+
+        row.TextColor3 = color or TC("Text")
+        found += 1
+    end
+
+    if equipped then
+        Row("[EQUIPADO] " .. equipped.Name, TC("Accent"))
+    end
+
+    if backpack then
+        for _, child in ipairs(backpack:GetChildren()) do
+            if child:IsA("Tool") then
+                Row(child.Name)
+            end
+        end
+    end
+
+    local char = target.Character
+
+    if char then
+        for _, child in ipairs(char:GetChildren()) do
+            if child:IsA("Accessory") then
+                Row("[ACC] " .. child.Name, TC("Muted"))
+            end
+        end
+    end
+
+    for _, container in ipairs({target, char}) do
+        if container then
+            for attribute, value in pairs(container:GetAttributes()) do
+                if type(value) == "number" or type(value) == "string" then
+                    Row("[ATR] " .. attribute .. " = " .. tostring(value), TC("Muted"))
+                end
+            end
+        end
+    end
+
+    InventoryStatus.Text = target.Name .. ": " .. found .. " elementos."
+end)
+
 -- COMBATE
 Feature(AimPage, "Aimbot", "V", "Hold")
 Number(AimPage, "AimFOV", "Radio FOV", 10, 1000)
-Number(AimPage, "AimSmooth", "Suavizado", 0.1, 30)
+Number(AimPage, "AimSmooth", "Suavizado", 1, 60)
 Number(AimPage, "AimDistance", "Distancia", 50, 10000)
 Number(AimPage, "AimPrediction", "Prediccion", 0, 2)
 Number(AimPage, "AimReaction", "Reaccion", 0, 2)
@@ -1575,6 +1698,7 @@ local SavedFOV
 local Waypoint
 local LastSafe
 local Spectating
+local CameraSubjectRestore
 
 local PerformanceTime = 0
 local PerformanceFrames = 0
@@ -2277,24 +2401,35 @@ end)
 
 Connect(SpectatePlayer.MouseButton1Click, function()
     local player = FindPlayer(C.TargetPlayer)
-    local _, humanoid = player and Parts(player.Character)
+    local _, targetHumanoid = player and Parts(player.Character)
     local camera = workspace.CurrentCamera
 
-    if humanoid and camera then
+    if targetHumanoid and camera then
+        CameraSubjectRestore = camera.CameraSubject
         Spectating = player
-        camera.CameraSubject = humanoid
+        camera.CameraSubject = targetHumanoid
+        Notify("Espectando a " .. player.Name, false)
+    else
+        Notify("No se pudo espectar. Comprueba el jugador.", true)
     end
 end)
 
 Connect(StopSpectate.MouseButton1Click, function()
+    local camera = workspace.CurrentCamera
+
     Spectating = nil
 
-    local camera = workspace.CurrentCamera
-    local humanoid = GetHumanoid()
+    if camera then
+        local humanoid = GetHumanoid()
 
-    if camera and humanoid then
-        camera.CameraSubject = humanoid
+        if CameraSubjectRestore and CameraSubjectRestore.Parent then
+            camera.CameraSubject = CameraSubjectRestore
+        elseif humanoid then
+            camera.CameraSubject = humanoid
+        end
     end
+
+    CameraSubjectRestore = nil
 end)
 
 local function AllTools()
@@ -3807,6 +3942,10 @@ for _, preset in ipairs(SkinPresets) do
             data.RightLegColor = ColorData(secondary)
             data.HeightScale = 0.95 + index * 0.05
 
+            data.LeftLegColor = ColorData(secondary)
+            data.RightLegColor = ColorData(secondary)
+            data.HeightScale = 0.95 + index * 0.05
+
             ApplySkin(data, true)
         end)
     end
@@ -4434,6 +4573,7 @@ local function SerializeConfig()
         C = {},
         Binds = {},
         Modes = {},
+        States = {},
         MenuKey = MenuKey and MenuKey.Name or nil
     }
 
@@ -4453,6 +4593,12 @@ local function SerializeConfig()
 
     for name, mode in pairs(Modes) do
         data.Modes[name] = mode
+    end
+
+    for name, state in pairs(States) do
+        if state then
+            data.States[name] = true
+        end
     end
 
     return HTTP:JSONEncode(data)
@@ -4526,7 +4672,7 @@ LoadConfiguration = function(name)
 
     for _, feature in ipairs(FeatureOrder) do
         if States[feature] then
-            SetFeature(feature, false)
+            pcall(SetFeature, feature, false)
         end
     end
 
@@ -4541,10 +4687,14 @@ LoadConfiguration = function(name)
 
     if type(data.Binds) == "table" then
         for feature, keyName in pairs(data.Binds) do
-            if Features[feature] and type(keyName) == "string" then
-                pcall(function()
-                    Binds[feature] = Enum.KeyCode[keyName]
-                end)
+            if Features[feature] then
+                if type(keyName) == "string" then
+                    pcall(function()
+                        Binds[feature] = Enum.KeyCode[keyName]
+                    end)
+                else
+                    Binds[feature] = nil
+                end
             end
         end
     end
@@ -4600,6 +4750,17 @@ LoadConfiguration = function(name)
     ApplyTheme()
     RestoreWeaponPatches()
     PatchAllWeapons()
+
+    if type(data.States) == "table" then
+        for feature, want in pairs(data.States) do
+            if want and Features[feature] and not States[feature] then
+                pcall(SetFeature, feature, true)
+            end
+        end
+    end
+
+    RefreshControls()
+    ApplyTheme()
 
     Notify("Configuracion cargada: " .. name, false)
 end
@@ -4705,8 +4866,8 @@ local function AimAt(camera, target, delta)
     ))
 
     local smoothing = C.LegitMode
-        and math.max(4, C.AimSmooth)
-        or math.max(1, C.AimSmooth)
+        and math.max(12, C.AimSmooth)
+        or math.max(3, C.AimSmooth)
 
     local alpha = 1 - math.exp(-smoothing * delta)
 
@@ -4716,7 +4877,7 @@ local function AimAt(camera, target, delta)
 
     camera.CFrame = current:Lerp(
         desired,
-        math.min(alpha, maximumTurn)
+        math.min(1, alpha + 0.25) * math.min(1, maximumTurn * 1.8)
     )
 end
 
@@ -5286,9 +5447,12 @@ Connect(RS.Heartbeat, function(delta)
             and targetHumanoid
             and targetHumanoid.Health > 0 then
 
-            camera.CameraSubject = targetHumanoid
+            if camera.CameraSubject ~= targetHumanoid then
+                camera.CameraSubject = targetHumanoid
+            end
         else
             Spectating = nil
+            CameraSubjectRestore = nil
 
             if camera and humanoid then
                 camera.CameraSubject = humanoid
@@ -5330,9 +5494,11 @@ Connect(Players.PlayerRemoving, function(player)
         local camera = workspace.CurrentCamera
         local humanoid = GetHumanoid()
 
-        if camera and humanoid then
+        if camera then
             camera.CameraSubject = humanoid
         end
+
+        CameraSubjectRestore = nil
     end
 end)
 
@@ -5504,6 +5670,7 @@ Connect(LP.CharacterAdded, function(character)
     Candidate = nil
     AimPlayer = nil
     Spectating = nil
+    CameraSubjectRestore = nil
 
     StopFly()
     RestoreNoclip()
@@ -5582,6 +5749,7 @@ local function Shutdown()
     ClearSpawned()
 
     Spectating = nil
+    CameraSubjectRestore = nil
 
     for player in pairs(Frozen) do
         Unfreeze(player)
@@ -5641,6 +5809,7 @@ Connect(Minimize.MouseButton1Click, function()
     TabBar.Visible = not Minimized
     Content.Visible = not Minimized
     Watermark.Visible = not Minimized
+    SearchBar.Visible = not Minimized
 
     Main.Size = Minimized
         and UDim2.fromOffset(800, 58)
@@ -5651,6 +5820,48 @@ end)
 
 Connect(Close.MouseButton1Click, Shutdown)
 Connect(Panic.MouseButton1Click, Shutdown)
+
+Connect(SearchBox:GetPropertyChangedSignal("Text"), function()
+    local query = SearchBox.Text:lower()
+
+    for _, entry in ipairs(FeatureRows) do
+        local visible = query == ""
+            or entry.Name:lower():find(query, 1, true) ~= nil
+
+        entry.Row.Visible = visible
+
+        if visible and query ~= "" then
+            for tabName, tabRoot in pairs(Tabs) do
+                local isInside = false
+                local current = entry.Page
+
+                while current do
+                    if current == tabRoot then
+                        isInside = true
+                        break
+                    end
+                    current = current.Parent
+                end
+
+                if isInside then
+                    SelectTab(tabName)
+
+                    local page = entry.Page
+                    local parent = page.Parent
+
+                    while parent and parent ~= tabRoot do
+                        if parent:IsA("Frame") or parent:IsA("ScrollingFrame") then
+                            parent.Visible = true
+                        end
+                        parent = parent.Parent
+                    end
+
+                    break
+                end
+            end
+        end
+    end
+end)
 
 do
     local humanoid = GetHumanoid()

@@ -115,6 +115,7 @@ local C = {
     CrosshairColor = "Rojo",
     CrosshairSize = 12,
     CameraFOV = 80,
+    AspectExtra = 10,
 
     SpawnShape = "Pelota",
     SpawnX = 5,
@@ -1184,11 +1185,18 @@ local function Feature(parent, name, key, mode)
 end
 
 local function Number(parent, key, text, minimum, maximum, step)
+    -- Evita que la interfaz se rompa si falta un valor en C.
+    local currentValue = tonumber(C[key])
+    if currentValue == nil then
+        currentValue = minimum
+        C[key] = currentValue
+    end
+
     step = step or (
         (
             minimum % 1 ~= 0
             or maximum % 1 ~= 0
-            or C[key] % 1 ~= 0
+            or currentValue % 1 ~= 0
         ) and 0.01 or 1
     )
 

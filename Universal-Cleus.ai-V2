@@ -148,7 +148,18 @@ local C = {
     Accent = 0,
     UIScale = 1,
     UITransparency = 0,
-    UIGradient = true
+    UIGradient = true,
+
+    Decorations = true,
+    DecorationStyle = "Mixto",
+    DecorationDensity = 20,
+    DecorationAnimation = true,
+    DecorationTransparency = 0.72,
+    StickerText = "UC4 // CUSTOM",
+    BackgroundImage = "",
+    HeaderImage = "",
+    CornerImage = "",
+    ImageTransparency = 0.78
 }
 
 local Palette = {
@@ -302,6 +313,106 @@ local Themes = {
         {190,255,205},{85,175,110},{30,190,75},
         "01001000 01000001 01000011 01001011", 0, 2)
 }
+
+local ExtraThemeSpecs = {
+    {"Inferno", 0.02, 0.95, 1.00, "FUEGO // LAVA // INFERNO"},
+    {"Acido", 0.24, 1.00, 1.00, "ACIDO !! TOXICO !! ACIDO"},
+    {"Aqua", 0.50, 0.90, 1.00, "~~~ AQUA ~~~ CORRIENTE ~~~"},
+    {"Amatista", 0.76, 0.80, 1.00, "<> AMATISTA <> CRISTAL <>"},
+    {"Cyberpunk", 0.88, 0.95, 1.00, "CYBER // NEON // 2099"},
+    {"Cementerio", 0.35, 0.25, 0.65, "RIP + CEMENTERIO + RIP"},
+    {"Lava", 0.055, 1.00, 1.00, "^^^^ LAVA ^^^^ MAGMA ^^^^"},
+    {"Menta", 0.43, 0.75, 1.00, "MENTA * FRESCO * MENTA"},
+    {"Cobre", 0.065, 0.75, 0.85, "COBRE == METAL == COBRE"},
+    {"Tormenta", 0.61, 0.85, 1.00, "/!/ TORMENTA /!/ RAYOS"},
+    {"Orquidea", 0.84, 0.70, 1.00, "ORQUIDEA ~ FLOR ~ NEON"},
+    {"Crimson", 0.98, 0.95, 1.00, "CRIMSON // RED // CRIMSON"},
+    {"Tundra", 0.55, 0.55, 1.00, "* TUNDRA * HIELO * NIEVE *"},
+    {"Selva", 0.34, 0.90, 0.90, "SELVA / HOJAS / SELVA"},
+    {"Abismo", 0.67, 0.90, 0.75, "ABISMO ... PROFUNDIDAD ..."},
+    {"Solar", 0.12, 1.00, 1.00, "SOLAR +++ ENERGIA +++"},
+    {"Lunar", 0.64, 0.40, 0.90, "LUNA . ORBITA . LUNA"},
+    {"Ultravioleta", 0.72, 1.00, 1.00, "UV // ULTRAVIOLETA // UV"},
+    {"CandyNeon", 0.91, 0.65, 1.00, "CANDY o NEON o CANDY"},
+    {"RetroArcade", 0.79, 0.95, 1.00, "INSERT COIN // ARCADE"},
+    {"Pixel", 0.29, 0.90, 1.00, "[PIXEL] [8BIT] [PIXEL]"},
+    {"Steampunk", 0.085, 0.70, 0.85, "GEAR :: STEAM :: GEAR"},
+    {"Tattoo", 0.96, 0.55, 0.85, "TATTOO / INK / TATTOO"},
+    {"Comic", 0.15, 0.95, 1.00, "POW! BAM! COMIC!"},
+    {"Graffiti", 0.87, 0.90, 1.00, "GRAFFITI // STREET // ART"},
+    {"Rust", 0.045, 0.80, 0.70, "RUST --- OXIDO --- RUST"},
+    {"BloodMoon", 0.00, 0.90, 0.85, "BLOOD MOON . ECLIPSE ."},
+    {"Frostbite", 0.52, 0.75, 1.00, "FROST *** BITE *** ICE"},
+    {"DeepSea", 0.58, 0.95, 0.80, "DEEP SEA ~~~ ABYSS ~~~"},
+    {"Emerald", 0.39, 0.95, 0.90, "<EMERALD> <GEMA> <EMERALD>"},
+    {"Royal", 0.75, 0.75, 0.95, "ROYAL ++ CORONA ++ ROYAL"},
+    {"BlackGold", 0.115, 0.90, 1.00, "BLACK // GOLD // PREMIUM"},
+    {"WhiteNoise", 0.00, 0.00, 0.85, "STATIC .... NOISE ...."},
+    {"RedRoom", 0.99, 0.95, 0.85, "RED ROOM // ALERT // RED"},
+    {"BlueHour", 0.63, 0.80, 0.90, "BLUE HOUR .. NIGHT .."},
+    {"Plasma", 0.81, 1.00, 1.00, "PLASMA +++ CORE +++"},
+    {"Venom", 0.27, 1.00, 0.90, "VENOM !! GREEN !! VENOM"},
+    {"Sandstorm", 0.10, 0.70, 0.90, "SAND --- STORM --- SAND"},
+    {"Midnight", 0.69, 0.85, 0.70, "MIDNIGHT . 00:00 . DARK"},
+    {"Prisma", 0.48, 0.85, 1.00, "PRISMA <> COLOR <> LUZ"}
+}
+
+for index, spec in ipairs(ExtraThemeSpecs) do
+    local name, hue, saturation, brightness, decoration =
+        spec[1], spec[2], spec[3], spec[4], spec[5]
+
+    local accent = Color3.fromHSV(hue, saturation, brightness)
+
+    local secondary = Color3.fromHSV(
+        (hue + 0.11) % 1,
+        math.max(0.35, saturation * 0.85),
+        math.max(0.55, brightness * 0.85)
+    )
+
+    Themes[#Themes + 1] = {
+        Name = name,
+        Background = Color3.fromHSV(
+            hue,
+            math.min(0.8, saturation * 0.7),
+            0.045 + (index % 3) * 0.008
+        ),
+        Panel = Color3.fromHSV(
+            hue,
+            math.min(0.75, saturation * 0.65),
+            0.085 + (index % 2) * 0.015
+        ),
+        Panel2 = Color3.fromHSV(
+            (hue + 0.015) % 1,
+            math.min(0.75, saturation * 0.65),
+            0.125
+        ),
+        Top = Color3.fromHSV(
+            hue,
+            math.min(0.85, saturation * 0.8),
+            0.18
+        ),
+        Button = Color3.fromHSV(
+            hue,
+            math.min(0.7, saturation * 0.55),
+            0.21
+        ),
+        Input = Color3.fromHSV(
+            hue,
+            math.min(0.75, saturation * 0.65),
+            0.14
+        ),
+        Accent = accent,
+        Good = Color3.fromRGB(55, 205, 125),
+        Warn = Color3.fromRGB(245, 175, 55),
+        Danger = Color3.fromRGB(235, 70, 90),
+        Text = Color3.fromRGB(245, 245, 250),
+        Muted = Color3.fromRGB(170, 175, 195),
+        Border = secondary,
+        Decoration = decoration,
+        Radius = (index * 5) % 23,
+        BorderSize = 1 + index % 3
+    }
+end
 
 local function Connect(signal, callback)
     local connection = signal:Connect(callback)
@@ -3886,6 +3997,127 @@ local function SyncMenuKey()
         .. (MenuKey and MenuKey.Name or "ninguna")
 end
 
+-- MODO VISUAL EXTRA
+local BackImage = New("ImageLabel", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Image = "",
+    ImageTransparency = C.ImageTransparency,
+    ScaleType = Enum.ScaleType.Crop,
+    Active = false,
+    ZIndex = 0
+}, Main)
+
+Corner(BackImage, 14)
+
+local HeaderImage = New("ImageLabel", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Image = "",
+    ImageTransparency = 0.55,
+    ScaleType = Enum.ScaleType.Crop,
+    Active = false,
+    ZIndex = 2
+}, Top)
+
+Corner(HeaderImage, 14)
+
+local CornerImage = New("ImageLabel", {
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -10, 1, -28),
+    Size = UDim2.fromOffset(120, 120),
+    BackgroundTransparency = 1,
+    Image = "",
+    ImageTransparency = 0.35,
+    ScaleType = Enum.ScaleType.Fit,
+    Active = false,
+    ZIndex = 2
+}, Main)
+
+local PatternLayer = New("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Active = false,
+    ZIndex = 1
+}, Main)
+
+local HeaderSticker = New("TextLabel", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -105, 0.5, 0),
+    Size = UDim2.fromOffset(210, 36),
+    BackgroundTransparency = 1,
+    Text = C.StickerText,
+    TextSize = 13,
+    Font = Enum.Font.GothamBlack,
+    TextTransparency = 0.35,
+    TextWrapped = true,
+    Active = false,
+    ZIndex = 3
+}, Top)
+
+Paint(HeaderSticker, "TextColor3", "Accent")
+
+local DecorationNodes = {}
+local DecorationBase = {}
+
+for index = 1, 40 do
+    local isLine = index % 3 == 0
+    local node
+
+    if isLine then
+        node = New("Frame", {
+            Position = UDim2.fromScale(
+                ((index * 37) % 100) / 100,
+                ((index * 61) % 100) / 100
+            ),
+            Size = UDim2.fromOffset(
+                20 + (index * 13) % 100,
+                2 + index % 4
+            ),
+            BorderSizePixel = 0,
+            Rotation = (index * 29) % 180,
+            Active = false,
+            ZIndex = 1
+        }, PatternLayer)
+    else
+        node = New("TextLabel", {
+            Position = UDim2.fromScale(
+                ((index * 37) % 100) / 100,
+                ((index * 61) % 100) / 100
+            ),
+            Size = UDim2.fromOffset(170, 30),
+            BackgroundTransparency = 1,
+            Text = "",
+            TextSize = 9 + index % 8,
+            Font = index % 2 == 0
+                and Enum.Font.GothamBlack
+                or Enum.Font.Code,
+            Rotation = (index * 23) % 70 - 35,
+            Active = false,
+            ZIndex = 1
+        }, PatternLayer)
+    end
+
+    DecorationNodes[index] = {
+        Object = node,
+        IsLine = isLine,
+        Phase = index * 0.47
+    }
+
+    DecorationBase[node] = node.Position
+end
+
+local function NormalizeImageID(value)
+    value = tostring(value or "")
+    local id = value:match("(%d+)")
+
+    if not id or id == "0" then
+        return ""
+    end
+
+    return "rbxassetid://" .. id
+end
+
 local function RefreshAppearance()
     local theme = Themes[C.Theme]
 
@@ -3903,12 +4135,71 @@ local function RefreshAppearance()
         or "Acento: " .. Palette[C.Accent][1]
 
     Decoration.Text = theme.Decoration
+    Decoration.Visible = C.Decorations
+
     Watermark.Text = "UC4 | " .. theme.Name
     MainStroke.Thickness = theme.BorderSize
     ScaleObject.Scale = C.UIScale
     Main.BackgroundTransparency = C.UITransparency
     MainGradient.Enabled = C.UIGradient
     TopGradient.Enabled = C.UIGradient
+
+    BackImage.Image = NormalizeImageID(C.BackgroundImage)
+    HeaderImage.Image = NormalizeImageID(C.HeaderImage)
+    CornerImage.Image = NormalizeImageID(C.CornerImage)
+
+    BackImage.Visible =
+        C.Decorations and BackImage.Image ~= ""
+
+    HeaderImage.Visible =
+        C.Decorations and HeaderImage.Image ~= ""
+
+    CornerImage.Visible =
+        C.Decorations and CornerImage.Image ~= ""
+
+    BackImage.ImageTransparency = C.ImageTransparency
+    HeaderImage.ImageTransparency =
+        math.min(0.95, C.ImageTransparency * 0.7)
+
+    CornerImage.ImageTransparency =
+        math.max(0.05, C.ImageTransparency - 0.35)
+
+    HeaderSticker.Text = C.StickerText
+    HeaderSticker.Visible = C.Decorations
+    HeaderSticker.TextTransparency =
+        math.max(0.15, C.DecorationTransparency - 0.25)
+
+    for index, entry in ipairs(DecorationNodes) do
+        local object = entry.Object
+        local visible =
+            C.Decorations
+            and index <= C.DecorationDensity
+
+        if C.DecorationStyle == "Minimo" then
+            visible = visible and index <= 5
+        elseif C.DecorationStyle == "Simbolos"
+            or C.DecorationStyle == "Etiquetas" then
+            visible = visible and not entry.IsLine
+        elseif C.DecorationStyle == "Lineas" then
+            visible = visible and entry.IsLine
+        end
+
+        object.Visible = visible
+        object.Position = DecorationBase[object]
+
+        if entry.IsLine then
+            object.BackgroundColor3 = TC("Accent")
+            object.BackgroundTransparency =
+                math.min(0.98, C.DecorationTransparency + 0.12)
+        else
+            object.Text = C.DecorationStyle == "Etiquetas"
+                and C.StickerText
+                or theme.Decoration
+
+            object.TextColor3 = TC("Accent")
+            object.TextTransparency = C.DecorationTransparency
+        end
+    end
 
     for _, object in ipairs(GUI:GetDescendants()) do
         if object:IsA("UICorner") then
@@ -3963,6 +4254,151 @@ Connect(ClearMenuKey.MouseButton1Click, function()
 end)
 
 SyncMenuKey()
+
+Bool(ThemePage, "Decorations", "Activar decoracion")
+Bool(ThemePage, "DecorationAnimation", "Animar decoracion")
+
+Choice(
+    ThemePage,
+    "DecorationStyle",
+    "Estilo",
+    {"Mixto", "Simbolos", "Lineas", "Etiquetas", "Minimo"}
+)
+
+Number(
+    ThemePage,
+    "DecorationDensity",
+    "Cantidad de adornos",
+    0,
+    40
+)
+
+Number(
+    ThemePage,
+    "DecorationTransparency",
+    "Transparencia de adornos",
+    0.15,
+    0.95
+)
+
+TextControl(
+    ThemePage,
+    "StickerText",
+    "Texto del sticker",
+    "UC4 // CUSTOM"
+)
+
+TextControl(
+    CustomizePage,
+    "BackgroundImage",
+    "ID imagen de fondo",
+    "ID de imagen de Roblox"
+)
+
+TextControl(
+    CustomizePage,
+    "HeaderImage",
+    "ID imagen de cabecera",
+    "ID de imagen de Roblox"
+)
+
+TextControl(
+    CustomizePage,
+    "CornerImage",
+    "ID imagen de esquina",
+    "ID de imagen de Roblox"
+)
+
+Number(
+    CustomizePage,
+    "ImageTransparency",
+    "Transparencia de imagenes",
+    0,
+    0.95
+)
+
+Label(
+    CustomizePage,
+    "Las imagenes usan IDs de imagenes o decals de Roblox. Deja el campo vacio para desactivarlas y pulsa Aplicar escala y transparencia.",
+    48
+)
+
+local RandomTheme = Button(
+    ThemePage,
+    "Tema aleatorio",
+    "Warn"
+)
+
+local RandomDecoration = Button(
+    ThemePage,
+    "Decoracion aleatoria",
+    "Accent"
+)
+
+Connect(RandomTheme.MouseButton1Click, function()
+    C.Theme = math.random(1, #Themes)
+    ApplyTheme()
+end)
+
+Connect(RandomDecoration.MouseButton1Click, function()
+    local styles = {
+        "Mixto",
+        "Simbolos",
+        "Lineas",
+        "Etiquetas",
+        "Minimo"
+    }
+
+    C.Decorations = true
+    C.DecorationStyle = styles[math.random(1, #styles)]
+    C.DecorationDensity = math.random(12, 40)
+    C.DecorationTransparency = math.random(45, 85) / 100
+    C.StickerText = "UC4 // " .. Themes[C.Theme].Name:upper()
+
+    RefreshControls()
+    RefreshAppearance()
+end)
+
+local DecorationClock = 0
+
+Connect(RS.RenderStepped, function(delta)
+    if not Alive then
+        return
+    end
+
+    DecorationClock += delta
+
+    if DecorationClock < 0.05 then
+        return
+    end
+
+    DecorationClock = 0
+
+    if not C.Decorations
+        or not C.DecorationAnimation
+        or not GUI.Enabled then
+        return
+    end
+
+    local time = os.clock()
+
+    for index, entry in ipairs(DecorationNodes) do
+        local object = entry.Object
+
+        if object.Visible and index <= C.DecorationDensity then
+            local base = DecorationBase[object]
+
+            object.Position = UDim2.new(
+                base.X.Scale,
+                base.X.Offset
+                    + math.sin(time * 0.8 + entry.Phase) * 5,
+                base.Y.Scale,
+                base.Y.Offset
+                    + math.cos(time * 0.65 + entry.Phase) * 5
+            )
+        end
+    end
+end)
 
 -- CONFIGURACIONES
 local ConfigFolder = "UniversalControlV4Configs"

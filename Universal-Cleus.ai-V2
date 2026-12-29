@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RS = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local HTTP = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
@@ -497,56 +496,17 @@ local function Panel(class, properties, parent, color)
 end
 
 local function Button(parent, text, color)
-    local baseColor = color or "Button"
     local button = Panel("TextButton", {
         Size = UDim2.new(1, -4, 0, 34),
         Text = text,
         Font = Enum.Font.GothamBold,
         TextSize = 12,
         BorderSizePixel = 0,
-        AutoButtonColor = false
-    }, parent, baseColor)
+        AutoButtonColor = true
+    }, parent, color or "Button")
 
     Paint(button, "TextColor3", "Text")
     Corner(button)
-
-    -- Realce visual discreto al pasar el cursor, sin cambiar la funcion del boton.
-    local hoverScale = New("UIScale", {Scale = 1}, button)
-    local hoverStroke = New("UIStroke", {
-        Color = TC("Accent"),
-        Transparency = 0.78,
-        Thickness = 1
-    }, button)
-    local hovering = false
-    local normalColor = button.BackgroundColor3
-
-    Connect(button.MouseEnter, function()
-        if not Alive then return end
-        hovering = true
-        normalColor = button.BackgroundColor3
-        TweenService:Create(hoverScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
-        TweenService:Create(hoverStroke, TweenInfo.new(0.12), {Transparency = 0.18, Thickness = 1.4}):Play()
-        TweenService:Create(button, TweenInfo.new(0.12), {BackgroundColor3 = TC("Accent")}):Play()
-    end)
-
-    Connect(button.MouseLeave, function()
-        if not Alive then return end
-        hovering = false
-        TweenService:Create(hoverScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        TweenService:Create(hoverStroke, TweenInfo.new(0.14), {Transparency = 0.78, Thickness = 1}):Play()
-        TweenService:Create(button, TweenInfo.new(0.14), {BackgroundColor3 = normalColor}):Play()
-    end)
-
-    Connect(button.MouseButton1Down, function()
-        if not Alive then return end
-        TweenService:Create(hoverScale, TweenInfo.new(0.07), {Scale = 0.975}):Play()
-    end)
-
-    Connect(button.MouseButton1Up, function()
-        if not Alive then return end
-        TweenService:Create(hoverScale, TweenInfo.new(0.1), {Scale = hovering and 1.025 or 1}):Play()
-    end)
-
     return button
 end
 

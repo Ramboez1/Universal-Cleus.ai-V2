@@ -1460,25 +1460,16 @@ local function AdapterCall(names, ...)
     return false, "No hay adaptador configurado para esta accion."
 end
 
--- Integracion opcional de BlockSpin.
--- IMPORTANTE: no usar WaitForChild sin timeout aqui: si la ruta no existe,
--- el script entero se queda suspendido antes de conectar los botones de la GUI.
 local BlockSpinNet
 
-do
-    local modules = ReplicatedStorage:FindFirstChild("Modules")
-    local core = modules and modules:FindFirstChild("Core")
-    local net = core and core:FindFirstChild("Net")
-
-    -- Solo intentar cargar el modulo si ya existe y es un ModuleScript.
-    if net and net:IsA("ModuleScript") then
-        local ok, result = pcall(require, net)
-
-        if ok and type(result) == "table" then
-            BlockSpinNet = result
-        end
-    end
-end
+pcall(function()
+    BlockSpinNet = require(
+        ReplicatedStorage
+            :WaitForChild("Modules")
+            :WaitForChild("Core")
+            :WaitForChild("Net")
+    )
+end)
 
 if type(BlockSpinNet) == "table"
     and type(BlockSpinNet.send) == "function" then

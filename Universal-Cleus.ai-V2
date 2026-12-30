@@ -721,7 +721,7 @@ local function Notify(text, isError)
 
     task.delay(4, function()
         if Alive and token == NotifyToken then
-            Status.Text = "BlockSpin: respawn conectado | resto depende del adaptador"
+            Status.Text = "Interfaz cargada | compatibilidad segun la experiencia"
             Status.TextColor3 = TC("Muted")
         end
     end)
@@ -1461,24 +1461,36 @@ end
 
 local BlockSpinNet
 
-pcall(function()
-    BlockSpinNet = require(
-        ReplicatedStorage
-            :WaitForChild("Modules")
-            :WaitForChild("Core")
-            :WaitForChild("Net")
-    )
-end)
+-- Detecta el modulo opcional de Block Spin sin esperas indefinidas.
+-- En otras experiencias, la interfaz sigue cargando normalmente.
+do
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local core = modules and modules:FindFirstChild("Core")
+    local net = core and core:FindFirstChild("Net")
 
-if type(BlockSpinNet) == "table"
-    and type(BlockSpinNet.send) == "function" then
+    if net and net:IsA("ModuleScript") then
+        local ok, result = pcall(require, net)
 
+        if ok and type(result) == "table" then
+            BlockSpinNet = result
+        end
+    end
+end
+
+if BlockSpinNet and type(BlockSpinNet.send) == "function" then
     Adapter.ReviveSelf = function(player)
         if player ~= LP then
             return false, "Este adaptador solo reaparece al jugador local."
         end
 
-        BlockSpinNet.send("request_respawn")
+        local ok, err = pcall(function()
+            BlockSpinNet.send("request_respawn")
+        end)
+
+        if not ok then
+            return false, tostring(err)
+        end
+
         return true
     end
 end
@@ -5411,4 +5423,3 @@ Notify(
     "Menu cargado. RightControl muestra u oculta la interfaz.",
     false
 )
-
